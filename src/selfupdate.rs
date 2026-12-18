@@ -201,6 +201,17 @@ impl App {
                 self.settings.update_check = on;
                 self.save_settings();
             }
+            ui.add_enabled_ui(self.settings.update_check, |ui| {
+                let mut auto = self.settings.update_auto;
+                if ui
+                    .checkbox(&mut auto, "Install them by myself")
+                    .on_hover_text("New versions download and go in place on their own. Found right after you open the app: it restarts into the new version straight away. Found later: it's used the next time you open the app, so nothing interrupts you while you play.")
+                    .changed()
+                {
+                    self.settings.update_auto = auto;
+                    self.save_settings();
+                }
+            });
             match self.upd_stage.clone() {
                 Stage::Checking => {
                     ui.horizontal(|ui| {

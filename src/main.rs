@@ -333,6 +333,8 @@ struct Settings {
     update_check: bool,
     /// a version you chose to skip
     update_skip: String,
+    /// download and put new versions in place without asking
+    update_auto: bool,
     /// patch notes from the EQL wiki only (not the official site)
     patch_wiki_only: bool,
     /// spell stacking history has been read from the logs once
@@ -356,6 +358,7 @@ impl Default for Settings {
             hud_mobinfo: true,
             update_check: true,
             update_skip: String::new(),
+            update_auto: true,
             patch_wiki_only: false,
             stack_built: false,
             aura_songs: 6,
@@ -714,6 +717,9 @@ struct App {
     upd_release: Option<selfupdate::Release>,
     upd_checked: i64,
     started: Instant,
+    upd_auto: bool,
+    /// for background work that finishes outside a frame
+    egui_ctx: egui::Context,
     char_loading: bool,
     char_started: bool,
     inv_raw: Vec<(String, u32, String, String)>,
@@ -1011,6 +1017,8 @@ impl App {
             upd_release: None,
             upd_checked: 0,
             started: Instant::now(),
+            upd_auto: false,
+            egui_ctx: cc.egui_ctx.clone(),
             char_loading: false,
             char_started: false,
             inv_raw: Vec::new(),

@@ -173,21 +173,38 @@ impl App {
                 Ev::UpdateChecked(r) => match r {
                     Ok(rel) => {
                         let newer = rel.version > selfupdate::this_version() && rel.tag != self.settings.update_skip;
-                        if newer && self.upd_release.as_ref().map(|o| o.tag != rel.tag).unwrap_or(true) {
-                            self.toast(ToastKind::Info, "⬆", format!("EQL Helper {} is out", rel.tag), vec!["Settings > Data & updates to see what's new and update".into()]);
-                        }
+                        let first = self.upd_release.as_ref().map(|o| o.tag != rel.tag).unwrap_or(true);
+                        let tag = rel.tag.clone();
                         self.upd_release = Some(rel);
                         self.upd_stage = selfupdate::Stage::Idle;
+                        if newer && self.settings.update_auto {
+                            // fetch and put it in place by itself
+                            self.upd_auto = true;
+                            let ctx = self.egui_ctx.clone();
+                            self.update_install(&ctx);
+                        } else if newer && first {
+                            self.toast(ToastKind::Info, "⬆", format!("EQL Helper {tag} is out"), vec!["Settings > Data & updates to see what's new and update".into()]);
+                        }
                     }
                     Err(e) => {
                         self.upd_stage = if e.contains("no releases") { selfupdate::Stage::Idle } else { selfupdate::Stage::Failed(format!("Couldn't check for updates: {e}")) };
                     }
                 },
                 Ev::UpdateInstalled(r) => {
+                    let tag = self.upd_release.as_ref().map(|r| r.tag.clone()).unwrap_or_default();
                     self.upd_stage = match r {
                         Ok(()) => selfupdate::Stage::Ready,
                         Err(e) => selfupdate::Stage::Failed(e),
                     };
+                    if self.upd_stage == selfupdate::Stage::Ready && self.upd_auto {
+                        // just opened the app: switch to the new version straight away; otherwise it's
+                        // used the next time the app starts (nothing interrupts you mid-play)
+                        if self.started.elapsed() < Duration::from_secs(90) && selfupdate::restart().is_ok() {
+                            self.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        } else {
+                            self.toast(ToastKind::Info, "⬆", format!("EQL Helper {tag} is installed"), vec!["It starts the next time you open the app - or click ⬆ Restart to update".into()]);
+                        }
+                    }
                 }
                 Ev::CharLine(line) => {
                     self.char_line(&line);
