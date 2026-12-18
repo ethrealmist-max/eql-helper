@@ -487,6 +487,9 @@ impl App {
     /// Every 20 minutes (and a few seconds after start-up): any new patch notes on the wiki?
     /// Runs on its own, whatever the quest-update setting is.
     pub(crate) fn patch_tick(&mut self, ctx: &egui::Context) {
+        if self.settings.offline {
+            return;
+        }
         let now = std::time::Instant::now();
         let next = *self.patch_next.get_or_insert(now + std::time::Duration::from_secs(5));
         if self.patch_busy || now < next {
@@ -574,7 +577,7 @@ impl App {
             if !self.patch_search.is_empty() && ui.small_button("✖").clicked() {
                 self.patch_search.clear();
             }
-            if ui.button(if self.patch_busy { "⏳ checking..." } else { "🔄 Check now" }).clicked() && !self.patch_busy {
+            if ui.add_enabled(!self.settings.offline, egui::Button::new(if self.patch_busy { "⏳ checking..." } else { "🔄 Check now" })).on_disabled_hover_text("Offline Only Mode is on").clicked() && !self.patch_busy {
                 self.patch.wiki_ts.clear();
                 self.patch_next = Some(std::time::Instant::now());
                 ui.ctx().request_repaint();

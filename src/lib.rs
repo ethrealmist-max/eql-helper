@@ -97,6 +97,19 @@ pub trait Fetch: Send + Sync {
     fn get(&self, url: &str) -> Result<String, String>;
 }
 
+/// Offline mode (Settings > Data & updates): nothing in the app reaches the internet.
+static OFFLINE: AtomicBool = AtomicBool::new(false);
+
+pub fn offline() -> bool {
+    OFFLINE.load(Ordering::SeqCst)
+}
+
+pub fn set_offline(on: bool) {
+    OFFLINE.store(on, Ordering::SeqCst);
+}
+
+pub const OFFLINE_MSG: &str = "Offline Only Mode is on (Settings > Data & updates) - turn it off to download this";
+
 pub struct HttpFetch {
     agent: ureq::Agent,
 }
@@ -120,6 +133,9 @@ impl Default for HttpFetch {
 
 impl Fetch for HttpFetch {
     fn get(&self, url: &str) -> Result<String, String> {
+        if offline() {
+            return Err(OFFLINE_MSG.into());
+        }
         let mut last = String::new();
         for attempt in 0..2u64 {
             match self.agent.get(url).call() {
@@ -1244,4 +1260,16 @@ pub fn fix_cabilis(s: &str) -> String {
         return s.to_string();
     }
     s.replace("East Cabilis", "Cabilis (east side)").replace("West Cabilis", "Cabilis (west side)")
+}
+
+#[cfg(test)]
+mod offline_tests {
+    use super::*;
+    #[test]
+    fn offline_blocks_downloads() {
+        set_offline(true);
+        let r = HttpFetch::new().get("https://eqlwiki.com/");
+        set_offline(false);
+        assert_eq!(r, Err(OFFLINE_MSG.to_string()));
+    }
 }

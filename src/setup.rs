@@ -125,6 +125,14 @@ impl App {
             detail: "Type /outputfile faction - quests check your faction requirements with it.".into(),
             fix: (self.fac_files.is_empty()).then_some(SetupFix::Copy("/outputfile faction")),
         });
+        let book = self.spellbook();
+        v.push(Check {
+            ok: book.time > 0,
+            optional: true,
+            title: if book.time > 0 { format!("Spell book export {}", ago(book.time)) } else { "No spell book export yet".into() },
+            detail: "Type /outputfile spellbook (and /outputfile missingspells) - spell ranks, the buff planner and the spells you could still get use them.".into(),
+            fix: (book.time == 0).then_some(SetupFix::Copy("/outputfile spellbook")),
+        });
         v.push(Check {
             ok: self.lf.path.is_some(),
             optional: true,
@@ -220,10 +228,72 @@ impl App {
                 });
                 ui.label(RichText::new("You can open this list again any time from Settings (Setup checklist).").small().color(pal_weak(ui)));
             });
+        if done {
+            // finish on your own data
+            self.set_tab(Tab::Home);
+        }
         if !open || done {
             self.setup_open = false;
             self.settings.setup_seen = true;
             self.save_settings();
+        }
+    }
+}
+
+impl App {
+    /// Characters with a log file (name, server), newest first.
+    pub(crate) fn log_characters(&self) -> Vec<(String, String)> {
+        self.memo("log_chars", 10_000, |a| {
+            let mut logs: Vec<(std::time::SystemTime, PathBuf)> = a.all_logs().into_iter().filter_map(|p| Some((std::fs::metadata(&p).ok()?.modified().ok()?, p))).collect();
+            logs.sort_by(|x, y| y.0.cmp(&x.0));
+            let mut out: Vec<(String, String)> = Vec::new();
+            for (_, p) in logs {
+                let Some(stem) = p.file_stem().map(|s| s.to_string_lossy().to_string()) else { continue };
+                let Some(rest) = stem.strip_prefix("eqlog_") else { continue };
+                let mut it = rest.splitn(2, '_');
+                let (n, srv) = (it.next().unwrap_or("").to_string(), it.next().unwrap_or("").to_string());
+                if !n.is_empty() && !out.iter().any(|(m, s)| m.eq_ignore_ascii_case(&n) && *s == srv) {
+                    out.push((n, srv));
+                }
+            }
+            out
+        })
+    }
+
+    /// Top bar: which character the app follows (only shown when you have more than one).
+    pub(crate) fn ui_char_picker(&mut self, ui: &mut egui::Ui) {
+        let chars = self.log_characters();
+        if chars.len() < 2 {
+            return;
+        }
+        let cur = self.settings.character.trim().to_string();
+        let label = if cur.is_empty() { format!("👤 {} (auto)", chars[0].0) } else { format!("👤 {cur}") };
+        let mut pick: Option<String> = None;
+        egui::ComboBox::from_id_salt("charpick").selected_text(label).width(150.0).show_ui(ui, |ui| {
+            if ui.selectable_label(cur.is_empty(), "Follow whoever I'm playing").on_hover_text("Uses the character whose log was written to last").clicked() {
+                pick = Some(String::new());
+            }
+            ui.separator();
+            for (n, srv) in &chars {
+                if ui.selectable_label(cur.eq_ignore_ascii_case(n), format!("{n}  ({srv})")).clicked() {
+                    pick = Some(n.clone());
+                }
+            }
+        });
+        if let Some(c) = pick {
+            if !c.eq_ignore_ascii_case(&cur) {
+                let ctx = ui.ctx().clone();
+                self.settings.character = c.clone();
+                self.save_settings();
+                self.char_refresh(&ctx);
+                self.fac_refresh(true);
+                // follow the other log
+                if self.watching.is_some() {
+                    self.toggle_watch(&ctx);
+                    self.toggle_watch(&ctx);
+                }
+                self.status = if c.is_empty() { "Following whoever you're playing.".into() } else { format!("Now following {c}.") };
+            }
         }
     }
 }

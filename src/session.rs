@@ -24,12 +24,67 @@ pub struct Session {
     pub kills: u32,
     pub deaths: u32,
     pub items: u32,
-    /// the last few things looted: (time, item, from)
-    pub loot: Vec<(i64, String, String)>,
+    /// the last few things looted
+    pub loot: Vec<Loot>,
     pub zones: Vec<String>,
 }
 
+#[derive(Default, Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Loot {
+    pub t: i64,
+    pub item: String,
+    pub from: String,
+    /// what happened to it: "Bags", "Sold (7 gold 5 silver)", "Tradeskill Depot", "Dragon's Hoard",
+    /// "Currency", "Collections", later "Sold to Merchant X", "Destroyed"...
+    pub went: String,
+}
+
+/// "and stored it in your tradeskill depot" -> "Tradeskill Depot"
+fn place_label(p: &str) -> String {
+    let l = p.trim().trim_end_matches(['.', '-']).trim().to_lowercase();
+    if l.contains("depot") {
+        "Tradeskill Depot".into()
+    } else if l.contains("hoard") {
+        "Dragon's Hoard".into()
+    } else if l.contains("currency") {
+        "Currency".into()
+    } else if l.contains("collection") {
+        "Collections".into()
+    } else if l.contains("bank") {
+        "Bank".into()
+    } else {
+        let mut c = p.trim().chars();
+        c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+    }
+}
+
+/// What "you looted ... and <rest>" did with it.
+fn went_from(rest: &str) -> String {
+    let r = rest.trim().trim_end_matches(['.', '-']).trim();
+    if let Some(c) = r.strip_prefix("sold it for ").or_else(|| r.strip_prefix("sold them for ")) {
+        if c == "free" { "Sold (for nothing)".into() } else { format!("Sold ({c})") }
+    } else if let Some(p) = r.strip_prefix("stored it in your ").or_else(|| r.strip_prefix("stored them in your ")) {
+        place_label(p)
+    } else if r.starts_with("merged it in your collection") {
+        "Merged into your collection".into()
+    } else {
+        "Bags".into()
+    }
+}
+
 impl Session {
+    /// Something you looted earlier was sold, stored or destroyed: update the newest matching one.
+    fn later(&mut self, item: &str, went: String) {
+        let key = item.trim().to_lowercase();
+        if let Some(l) = self.loot.iter_mut().rev().find(|l| l.went == "Bags" && {
+            let b = l.item.to_lowercase();
+            b == key || b.ends_with(&format!(" {key}"))
+        }) {
+            l.went = went;
+        }
+    }
+
     pub fn secs(&self) -> i64 {
         (self.end - self.start).max(0)
     }
@@ -77,6 +132,9 @@ impl CharStats {
             if r.contains(" from ") {
                 s.coin += coin(r.split(" from ").next().unwrap_or(""));
             }
+            if let Some((item, _, who)) = game::extract_sold(body) {
+                s.later(&item, format!("Sold to {who}"));
+            }
         } else if let Some(r) = body.strip_prefix("You looted ") {
             // currency (motes, fragments) and loot sold on the spot
             if let Some(i) = r.find(" and sold it for ") {
@@ -101,18 +159,36 @@ impl CharStats {
                 Some((f, m)) => (f, Some(m.trim_end_matches('.').trim_start_matches("a ").trim_start_matches("an ").to_string())),
                 None => (from, None),
             };
+            let went = match from.split_once(" and ") {
+                Some((_, rest)) => went_from(rest),
+                None => "Bags".to_string(),
+            };
             let from = from.split(" and ").next().unwrap_or("").replace("'s corpse", "");
             let label = match made {
                 Some(m) => format!("{item} -> {m}"),
                 None if n > 1 => format!("{n} {item}"),
                 None => item.to_string(),
             };
-            push_loot(s, t, label, from);
+            push_loot(s, t, label, from, went);
         } else if let Some(r) = body.strip_prefix("--You have looted ").or_else(|| body.strip_prefix("--You looted ")) {
             let r = r.trim_end_matches("--").trim_end_matches('.');
             let (what, from) = r.split_once(" from ").unwrap_or((r, ""));
             let what = what.strip_prefix("a ").or_else(|| what.strip_prefix("an ")).unwrap_or(what).trim();
-            push_loot(s, t, what.to_string(), from.replace("'s corpse", ""));
+            let (from, went) = match from.split_once(" and ") {
+                Some((f, rest)) => (f.to_string(), went_from(rest)),
+                None => (from.to_string(), "Bags".to_string()),
+            };
+            push_loot(s, t, what.to_string(), from.replace("'s corpse", ""), went);
+        } else if let Some(r) = body.strip_prefix("You have deposited ") {
+            // "You have deposited 4 Spider Venom Sac to your personal depot."
+            if let Some((what, to)) = r.rsplit_once(" to your ") {
+                let item = what.split_once(' ').filter(|(n, _)| n.chars().all(|c| c.is_ascii_digit())).map(|x| x.1).unwrap_or(what);
+                s.later(item, place_label(to));
+            }
+        } else if let Some(r) = body.strip_prefix("You successfully destroyed ") {
+            let what = r.trim_end_matches('.');
+            let item = what.split_once(' ').filter(|(n, _)| n.chars().all(|c| c.is_ascii_digit())).map(|x| x.1).unwrap_or(what);
+            s.later(item, "Destroyed".into());
         } else if let Some(z) = body.strip_prefix("You have entered ") {
             let (base, _) = game::split_zone(z.trim_end_matches('.'));
             if !s.zones.contains(&base) {
@@ -122,9 +198,9 @@ impl CharStats {
     }
 }
 
-fn push_loot(s: &mut Session, t: i64, item: String, from: String) {
+fn push_loot(s: &mut Session, t: i64, item: String, from: String, went: String) {
     s.items += 1;
-    s.loot.push((t, item, from.trim().to_string()));
+    s.loot.push(Loot { t, item, from: from.trim().to_string(), went });
     if s.loot.len() > KEEP_LOOT {
         s.loot.remove(0);
     }
@@ -200,18 +276,35 @@ impl App {
                 ui.label(RichText::new(format!("Fragments: {}", pot_text(&cur, true))).small());
             }
             ui.add_space(8.0);
-            ui.label(RichText::new("Last 10 things looted").strong());
+            ui.label(RichText::new("Last 10 things looted").strong()).on_hover_text("What happened to each: kept in your bags, sold, or stored in your Tradeskill Depot, Dragon's Hoard, currency or collection");
             if cur.loot.is_empty() {
                 ui.label(RichText::new("Nothing yet.").color(pal.weak));
             }
-            egui::Grid::new("sess_loot").num_columns(3).striped(true).spacing([16.0, 4.0]).show(ui, |ui| {
-                for (t, item, from) in cur.loot.iter().rev().take(10) {
+            egui::Grid::new("sess_loot").num_columns(4).striped(true).spacing([16.0, 4.0]).show(ui, |ui| {
+                for Loot { t, item, from, went } in cur.loot.iter().rev().take(10) {
                     ui.label(RichText::new(ago(*t)).small().color(pal.weak));
                     let base = item.split(" -> ").next().unwrap_or(item);
                     let base = base.split_once(' ').filter(|(n, _)| n.chars().all(|c| c.is_ascii_digit())).map(|x| x.1).unwrap_or(base);
                     let col = if mote_rank(base).is_some() { pal.reward } else { pal.item };
                     self.ent(ui, base, sources::Ent::Item, RichText::new(item).color(col));
                     ui.label(RichText::new(from).small().color(pal.weak));
+                    let (icon, col) = if went.starts_with("Sold") {
+                        ("💰", pal.amber)
+                    } else if went.contains("Depot") {
+                        ("⚒", pal.teal)
+                    } else if went.contains("Hoard") {
+                        ("🐉", pal.violet)
+                    } else if went == "Currency" {
+                        ("💰", pal.reward)
+                    } else if went.contains("ollection") {
+                        ("💎", pal.accent)
+                    } else if went == "Destroyed" {
+                        ("✖", pal.warn)
+                    } else {
+                        ("🎒", pal.good)
+                    };
+                    let shown = if went.is_empty() { "Bags".to_string() } else { went.clone() };
+                    ui.label(RichText::new(format!("{icon} {}", if shown == "Bags" { "Kept in your bags" } else { &shown })).small().color(col));
                     ui.end_row();
                 }
             });
@@ -261,9 +354,20 @@ mod tests {
         assert_eq!(s.frags.iter().sum::<u32>(), 3);
         assert_eq!(s.motes.iter().sum::<u32>(), 1);
         assert_eq!(s.items, 3);
-        assert_eq!(s.loot.last().unwrap().1, "Bone Chips");
-        assert_eq!(s.loot.last().unwrap().2, "skeletal harbinger");
+        assert_eq!(s.loot.last().unwrap().item, "Bone Chips");
+        assert_eq!(s.loot.last().unwrap().from, "skeletal harbinger");
+        assert_eq!(s.loot.last().unwrap().went, "Bags");
         assert_eq!(s.kills, 1);
+        // where things went (wording from a real EQL log)
+        c.feed(1061, "You looted a Finely Crafted Targ Shield +4 from Iksar pariah's corpse and sold it for 7 gold and 5 silver.");
+        c.feed(1062, "You looted a Forsaken Pariah Mask +4 from Iksar pariah's corpse and sold it for free.");
+        c.feed(1063, "You looted 3 Bone Chips from a decaying skeleton and stored it in your tradeskill depot");
+        c.feed(1064, "You looted a Gnoll Fang from a gnoll's corpse and stored it in your Dragon Hoard.");
+        c.feed(1065, "You looted a Deepwater Helm +2 from crypt caretaker's corpse and merged it in your collections to create a Deepwater Helm +4");
+        c.feed(1066, "--You have looted 2 Spider Venom Sac from a spider's corpse.--");
+        c.feed(1067, "You have deposited 2 Spider Venom Sac to your personal depot.");
+        let w: Vec<String> = c.sessions.last().unwrap().loot.iter().rev().take(6).map(|l| l.went.clone()).collect();
+        assert_eq!(w, ["Tradeskill Depot", "Merged into your collection", "Dragon's Hoard", "Tradeskill Depot", "Sold (for nothing)", "Sold (7 gold and 5 silver)"]);
         // back after an hour: a new one
         c.feed(1060 + 3600, "You have slain a rat!");
         assert_eq!(c.sessions.len(), 2);

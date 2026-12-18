@@ -1,0 +1,110 @@
+{
+ "about": "The wiki pages the quest data is built from (the epics are added on top). The app downloads this file from GitHub when you update quest data, so new quests don't need a new version of the app.",
+ "quests": [
+  {
+   "id": "war_pikes",
+   "name": "Warrior Pike Quests",
+   "class": "Warrior",
+   "kind": "class",
+   "page": "Warrior Pike Quests"
+  },
+  {
+   "id": "sk_greenmist",
+   "name": "Greenmist (Crusader's Tests)",
+   "class": "Shadow Knight",
+   "kind": "class",
+   "page": "Crusader's Tests"
+  },
+  {
+   "id": "mnk_shackles",
+   "name": "Monk Shackle Quests",
+   "class": "Monk",
+   "kind": "class",
+   "page": "Monk Shackle Quests"
+  },
+  {
+   "id": "nec_skullcaps",
+   "name": "Necromancer Skullcap Quests",
+   "class": "Necromancer",
+   "kind": "class",
+   "page": "Necromancer Skullcap Quests"
+  },
+  {
+   "id": "shm_skulls",
+   "name": "Shaman Skull Quests",
+   "class": "Shaman",
+   "kind": "class",
+   "page": "Shaman Skull Quests"
+  },
+  {
+   "id": "bst_claw",
+   "name": "Claw of the Spiritual Elder",
+   "class": "Beastlord",
+   "kind": "class",
+   "page": "Claw of the Spiritual Elder Quest"
+  },
+  {
+   "id": "iks_penance",
+   "name": "The Penance (replace your starting robe/weapon)",
+   "class": "All Iksar",
+   "kind": "class",
+   "page": "The Penance"
+  },
+  {
+   "id": "brd_rog_guise",
+   "name": "Guise of the Coercer (High Elf illusion mask)",
+   "class": "Bard/Rogue",
+   "kind": "class",
+   "page": "Stanos' Head"
+  },
+  {
+   "id": "pal_sk_torrid",
+   "name": "The Torrid Corruptor",
+   "class": "Paladin/Shadow Knight",
+   "kind": "class",
+   "page": "The Torrid Corruptor"
+  },
+  {
+   "id": "dz_1_signet",
+   "name": "Di'Zok Ring 1: Signet of Service",
+   "class": "Di'Zok Rings",
+   "kind": "ring",
+   "page": "Di'Zok Signet of Service Quest"
+  },
+  {
+   "id": "dz_2_regal",
+   "name": "Di'Zok Ring 2: Regal Band of Bathezid",
+   "class": "Di'Zok Rings",
+   "kind": "ring",
+   "page": "Regal Band of Bathezid Quest"
+  },
+  {
+   "id": "dz_3_cord",
+   "name": "Di'Zok Ring 3: Spirit Wracked Cord",
+   "class": "Di'Zok Rings",
+   "kind": "ring",
+   "page": "Spirit Wracked Cord Quest"
+  },
+  {
+   "id": "nek_1_access",
+   "name": "Nektropos Castle 1: Access (Hate, Betrayal, and Trust)",
+   "class": "Nektropos Castle",
+   "kind": "access",
+   "page": "Hate, Betrayal, and Trust"
+  },
+  {
+   "id": "nek_2_tragic",
+   "name": "Nektropos Castle 2: The Tragic Tale of House Everling",
+   "class": "Nektropos Castle",
+   "kind": "access",
+   "page": "The Tragic Tale of House Everling"
+  },
+  {
+   "id": "nek_3_betrayer",
+   "name": "Nektropos Castle 3: The Betrayer",
+   "class": "Nektropos Castle",
+   "kind": "access",
+   "page": "The Betrayer"
+  }
+ ]
+}

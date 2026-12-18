@@ -2,6 +2,10 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod ovwin;
+pub(crate) use icons::IconTip;
+mod exalts;
+mod errlog;
+mod questdiff;
 mod patchnotes;
 mod spares;
 mod lookups;
@@ -333,6 +337,12 @@ struct Settings {
     update_check: bool,
     /// a version you chose to skip
     update_skip: String,
+    /// the newest version whose "What's new" you've seen
+    seen_version: String,
+    /// offline mode: never reach the internet
+    offline: bool,
+    /// make a backup by itself once a day (off unless you turn it on)
+    auto_backup: bool,
     /// patch notes from the EQL wiki only (not the official site)
     patch_wiki_only: bool,
     /// spell stacking history has been read from the logs once
@@ -356,6 +366,9 @@ impl Default for Settings {
             hud_mobinfo: true,
             update_check: true,
             update_skip: String::new(),
+            seen_version: String::new(),
+            offline: false,
+            auto_backup: false,
             patch_wiki_only: false,
             stack_built: false,
             aura_songs: 6,
@@ -723,6 +736,7 @@ struct App {
     /// every known item / NPC / zone name (lowercase) -> (name, kind), for linking names inside free text
     name_ix: std::cell::OnceCell<HashMap<String, (String, sources::Ent)>>,
     help_open: bool,
+    whatsnew_open: bool,
     zone_mode: Option<String>,
     spell_timers: Vec<spelltimers::Timer>,
     spell_pending: Option<spelltimers::Pending>,
@@ -851,6 +865,7 @@ enum Tab {
     Achievements,
     Patches,
     Spares,
+    Exalts,
     Potential,
     Gear,
     Fight,
@@ -879,7 +894,7 @@ fn section_of(t: Tab) -> Section {
     match t {
         Tab::Home | Tab::Session | Tab::Patches => Section::Home,
         Tab::Quests | Tab::Trip | Tab::Checklist | Tab::Sky | Tab::Achievements => Section::Quests,
-        Tab::Inventory | Tab::Spares | Tab::History | Tab::Drops => Section::Items,
+        Tab::Inventory | Tab::Spares | Tab::Exalts | Tab::History | Tab::Drops => Section::Items,
         Tab::Character | Tab::Gear | Tab::Optimizer | Tab::Stacking | Tab::Potential | Tab::Factions | Tab::Tradeskills => Section::Character,
         Tab::Fight | Tab::Fights | Tab::Kills | Tab::Spawns | Tab::Lockouts => Section::Combat,
         Tab::Map | Tab::Route | Tab::Timers => Section::World,
@@ -892,7 +907,7 @@ const SETTINGS_SECTIONS: [(&str, &str); 6] = [
     ("📂 Setup & folders", "The setup checklist and where your game, logs and loot filter are"),
     ("🔔 Alerts & sounds", "Loot alerts, pop-ups and each sound's volume"),
     ("🖥 Overlay & timers", "The in-game overlay, spell timers and problem alerts"),
-    ("📚 Data & updates", "App updates, quest data, wiki/EQProgression checks, Allakhazam lookups and daily backups"),
+    ("📚 Data & updates", "App updates, quest data, wiki/EQProgression checks, Allakhazam lookups and backups"),
     ("🎨 Display", "Text size, colours, night mode and the help glossary"),
     ("📋 Commands & log", "Game commands to copy, and what the log reader is doing"),
 ];
@@ -900,11 +915,15 @@ const SETTINGS_SECTIONS: [(&str, &str); 6] = [
 impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let restored = backup::apply_pending();
-        std::thread::spawn(|| {
-            std::thread::sleep(Duration::from_secs(20));
-            backup::daily();
-        });
         let mut settings = load_settings();
+        if settings.auto_backup {
+            // only if you turned daily backups on (Settings > Data & updates)
+            std::thread::spawn(|| {
+                std::thread::sleep(Duration::from_secs(20));
+                backup::daily();
+            });
+        }
+        eql_quest_finder::set_offline(settings.offline);
         // Home cards added by an update go at the end of the right column
         for (id, _) in home::HOME_CARDS {
             if !settings.home_left.iter().any(|x| x == id) && !settings.home_right.iter().any(|x| x == id) {
@@ -1019,6 +1038,7 @@ impl App {
             ent_jump: std::cell::RefCell::new(None),
             name_ix: std::cell::OnceCell::new(),
             help_open: false,
+            whatsnew_open: false,
             zone_mode: None,
             spell_timers: Vec::new(),
             spell_pending: None,
@@ -2047,6 +2067,7 @@ fn audit() {
 
 fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    errlog::install();
     if args.first().map(|a| a == "--after-update").unwrap_or(false) {
         // the old version is closing: give it a moment to save and let go of its files
         std::thread::sleep(Duration::from_millis(2500));
@@ -2958,7 +2979,7 @@ impl App {
                             let (pi, pl) = icons::place(stored.as_deref());
                             ui.label(RichText::new(format!("-> {pi} {pl}")).color(pal.teal)).on_hover_text("Where it went: your bags, the Tradeskill Depot, the Dragon's Hoard...");
                             if *times == 1 {
-                                ui.label(RichText::new("🌟 NEW").small().strong().color(pal.good));
+                                ui.label(RichText::new("🌟 NEW").small().strong().color(pal.good)).icon_tip("🌟");
                             } else {
                                 ui.label(RichText::new(format!("looted {times}x")).weak());
                             }
@@ -3441,7 +3462,7 @@ impl App {
             .inner_margin(egui::Margin::symmetric(8.0, 4.0))
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("🏦 GET OUT FIRST").small().strong().color(pal.amber));
+                    ui.label(RichText::new("🏦 GET OUT FIRST").small().strong().color(pal.amber)).icon_tip("🏦");
                     for f in fetches {
                         self.ent(ui, &f.item, sources::Ent::Item, RichText::new(&f.item).strong().color(pal.item));
                         ui.label(RichText::new(format!("from {}", f.from.join(", "))).small().color(pal.amber));
@@ -3531,9 +3552,9 @@ impl Settings {
 }
 
 impl App {
-    /// A Windows notification - only when you're not looking at the app (e.g. you're in game).
+    /// Goes to the overlay's "recent" list (it used to be a Windows notification).
     pub(crate) fn notify_windows(&self, title: &str, body: &str) {
-        if self.settings.popup && !self.focused {
+        if self.settings.popup {
             alert::popup(title.to_string(), body.to_string());
         }
     }
@@ -3791,7 +3812,9 @@ impl App {
                 let _ = tx2.send(Ev::Status(m));
                 c2.request_repaint();
             };
+            let remote = updater::fetch_remote(&http);
             let res = updater::build(&http, &progress).and_then(|mut b| {
+                b.log.insert(0, remote);
                 let old: serde_json::Value = serde_json::from_str(quests::BUILTIN).map_err(|e| e.to_string())?;
                 let kept = updater::merge_extras(&mut b.json, &old);
                 let got = updater::takp_fill(&http, &mut b.json, &progress, 400);
@@ -3804,7 +3827,11 @@ impl App {
                 if parsed.quests.len() < 10 {
                     return Err(format!("only {} quests came back - kept your current data", parsed.quests.len()));
                 }
+                let before = questdiff::current();
                 std::fs::write(quests::override_path(), text).map_err(|e| format!("couldn't save: {e}"))?;
+                let changes = questdiff::diff(&before, &b.json);
+                questdiff::record(changes.clone());
+                b.log.push(format!("Quest changes: {}", changes[0]));
                 b.log.push(format!("Kept TAKP / Allakhazam extras for {kept} steps (classic data doesn't change)."));
                 Ok(b.log)
             });

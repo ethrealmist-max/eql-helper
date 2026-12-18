@@ -1,5 +1,6 @@
-//! Daily backups of your own data (quest ticks, settings, loot history, notes...) into a
-//! `backups` folder next to the app, one folder per day, the newest 7 kept.
+//! Backups of your own data (quest ticks, settings, loot history, notes...) into a `backups` folder
+//! next to the app - only when you click Back up now, or once a day if you turn that on (then the
+//! newest 7 daily ones are kept; ones you made yourself are never removed).
 //! Caches and things the app can rebuild from your logs (fight history, wiki caches) are left out.
 //! Restoring happens on the next start, before anything is loaded, so nothing overwrites it.
 
@@ -69,8 +70,15 @@ pub fn daily() -> Option<String> {
     daily_in(&app_dir(), &dir(), &today())
 }
 
-fn daily_in(src: &Path, root: &Path, day: &str) -> Option<String> {
-    let out = root.join(day);
+/// A backup made now, because you asked ("2026-12-18 15-20"). Never trimmed away.
+pub fn now() -> Option<String> {
+    let t = history::now_secs() + local_offset_secs();
+    let name = format!("{} {:02}-{:02}", today(), t.rem_euclid(86400) / 3600, t.rem_euclid(3600) / 60);
+    make_in(&app_dir(), &dir(), &name)
+}
+
+fn make_in(src: &Path, root: &Path, name: &str) -> Option<String> {
+    let out = root.join(name);
     if out.exists() {
         return None;
     }
@@ -78,7 +86,7 @@ fn daily_in(src: &Path, root: &Path, day: &str) -> Option<String> {
     if files.is_empty() {
         return None;
     }
-    let tmp = root.join(format!(".{day}.partial"));
+    let tmp = root.join(format!(".{name}.partial"));
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).ok()?;
     for f in &files {
@@ -90,8 +98,13 @@ fn daily_in(src: &Path, root: &Path, day: &str) -> Option<String> {
         }
     }
     std::fs::rename(&tmp, &out).ok()?;
+    Some(name.to_string())
+}
+
+fn daily_in(src: &Path, root: &Path, day: &str) -> Option<String> {
+    make_in(src, root, day)?;
     let mut days: Vec<String> = std::fs::read_dir(root)
-        .map(|rd| rd.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| !n.starts_with('.')).collect())
+        .map(|rd| rd.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| !n.starts_with('.') && n.len() == 10).collect())
         .unwrap_or_default();
     days.sort();
     while days.len() > KEEP {
@@ -134,12 +147,23 @@ pub fn apply_pending() -> Option<String> {
 
 impl App {
     pub(crate) fn ui_backups(&mut self, ui: &mut egui::Ui, pal: &Palette) {
-        group_box(ui, pal, "🗄 Daily backups", pal.teal, |ui| {
+        group_box(ui, pal, "🗄 Backups", pal.teal, |ui| {
             ui.label(
-                RichText::new("Once a day the app copies your quest ticks, settings, notes, loot history, gear loadouts and other data you made into a \"backups\" folder next to it, keeping the newest 7 days. Caches and fight history (rebuilt from your logs) aren't included.")
+                RichText::new("A backup copies your quest ticks, settings, notes, loot history, gear loadouts and other data you made into a \"backups\" folder next to the app. Caches and fight history (rebuilt from your logs) aren't included. Nothing is backed up unless you ask.")
                     .small()
                     .color(pal.weak),
             );
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(RichText::new("💾 Back up now").strong()).clicked() {
+                    self.status = match now() {
+                        Some(n) => format!("Backed up as \"{n}\"."),
+                        None => "Nothing to back up yet (or a backup was already made this minute).".into(),
+                    };
+                }
+                if ui.checkbox(&mut self.settings.auto_backup, "Back up automatically once a day").on_hover_text("Keeps the newest 7 daily backups. Backups you make with Back up now are never removed.").changed() {
+                    self.save_settings();
+                }
+            });
             if let Some(p) = pending_restore() {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(format!("↩ \"{p}\" will be restored when you next start the app.")).color(pal.warn));
@@ -150,7 +174,7 @@ impl App {
             }
             let l = list();
             if l.is_empty() {
-                ui.label(RichText::new("No backups yet - the first one is made today.").color(pal.weak));
+                ui.label(RichText::new("No backups yet.").color(pal.weak));
             }
             for (day, n, bytes) in l {
                 ui.horizontal(|ui| {

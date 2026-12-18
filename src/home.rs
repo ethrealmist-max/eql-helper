@@ -224,7 +224,7 @@ impl App {
                             ui.horizontal_wrapped(|ui| {
                                 ui.add_space(18.0);
                                 let (icon, word) = icons::step(&st.kind);
-                                ui.label(RichText::new(format!("next: {icon} {word}")).small().strong().color(pal.weak));
+                                ui.label(RichText::new(format!("next: {icon} {word}")).small().strong().color(pal.weak)).icon_tip(&format!("{icon} {word}"));
                                 if this.linked_text_r(ui, &st.text.replace('→', "->"), |s| RichText::new(s).small(), pal.teal).map(|r| r.on_hover_text("Click: open the quest at this step").clicked()).unwrap_or(false) {
                                     *go = Some(Jump::Quest(*qi));
                                 }
@@ -240,7 +240,7 @@ impl App {
                                     }
                                 }
                                 if !fetch.is_empty() {
-                                    ui.label(RichText::new("🏦 get").small().strong().color(pal.amber));
+                                    ui.label(RichText::new("🏦 get").small().strong().color(pal.amber)).icon_tip("🏦 get");
                                     for f in &fetch {
                                         if this.ent(ui, &f.item, sources::Ent::Item, RichText::new(&f.item).small().strong().color(pal.amber)).on_hover_text("Click: find it in your inventory").clicked() {
                                             *go = Some(Jump::Item(f.item.clone()));
@@ -323,7 +323,7 @@ impl App {
                     }
                     if let Some(s) = &stale {
                         ui.horizontal_wrapped(|ui| {
-                            ui.label(RichText::new("📦").color(pal.amber));
+                            ui.label(RichText::new("📦").color(pal.amber)).icon_tip("📦");
                             if ui.add(egui::Label::new(RichText::new(s).small()).sense(egui::Sense::click())).on_hover_text("Click: your inventory").clicked() {
                                 *go = Some(Jump::Tab(Tab::Inventory));
                             }
@@ -334,7 +334,7 @@ impl App {
                     }
                     for (item, w, qs) in lf.iter().take(8) {
                         ui.horizontal_wrapped(|ui| {
-                            ui.label(RichText::new("⚠").color(pal.warn));
+                            ui.label(RichText::new("⚠").color(pal.warn)).icon_tip("⚠");
                             if this.ent(ui, item, sources::Ent::Item, RichText::new(item).strong().color(pal.item)).on_hover_text("Click: open the quest that needs it").clicked() {
                                 if let Some(qi) = qs.first().and_then(|qn| this.quest_index(qn)) {
                                     *go = Some(Jump::Quest(qi));
@@ -354,7 +354,7 @@ impl App {
                     }
                     for f in fetch.iter().take(8) {
                         ui.horizontal_wrapped(|ui| {
-                            ui.label(RichText::new("🏦").color(pal.amber));
+                            ui.label(RichText::new("🏦").color(pal.amber)).icon_tip("🏦");
                             if this.ent(ui, &f.item, sources::Ent::Item, RichText::new(&f.item).strong().color(pal.item)).on_hover_text("Click: find it in your inventory").clicked() {
                                 *go = Some(Jump::Item(f.item.clone()));
                             }

@@ -38,23 +38,72 @@ fn icon_key(n: &str) -> String {
     l.chars().filter(|c| c.is_alphanumeric() || *c == ' ').collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Item pictures built into the program (src/item_icons.bin: "EQIC", count, then id/len/png each) -
-/// every icon from Classic through Velious plus anything a quest or recipe uses, so nothing has to
-/// be downloaded while you play.
-static BUNDLE: &[u8] = include_bytes!("item_icons.bin");
+/// The item picture pack (src/item_icons.bin: "EQIC", count, then id/len/png each) - every icon from
+/// Classic through Velious plus anything a quest or recipe uses. It isn't built into the program (that
+/// kept the download small): it's fetched once from the app's GitHub page the first time an icon is
+/// needed, and kept next to the program as eql_item_icons.bin.
+static PACK: OnceLock<&'static [u8]> = OnceLock::new();
+static PACK_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static PACK_FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn pack_path() -> PathBuf {
+    app_dir().join("eql_item_icons.bin")
+}
+
+fn pack_ok(b: &[u8]) -> bool {
+    b.len() > 1_000_000 && &b[..4] == b"EQIC"
+}
+
+/// The picture pack, once it's on disk (starts the one-time download otherwise).
+fn pack() -> Option<&'static [u8]> {
+    use std::sync::atomic::Ordering;
+    if let Some(p) = PACK.get() {
+        return Some(p);
+    }
+    if let Ok(b) = std::fs::read(pack_path()) {
+        if pack_ok(&b) {
+            return Some(PACK.get_or_init(|| Box::leak(b.into_boxed_slice())));
+        }
+    }
+    if !eql_quest_finder::offline() && !PACK_STARTED.swap(true, Ordering::SeqCst) {
+        std::thread::spawn(|| {
+            let url = format!("https://raw.githubusercontent.com/{}/main/src/item_icons.bin", crate::selfupdate::REPO);
+            let got = ureq::get(&url).timeout(Duration::from_secs(120)).call().ok().and_then(|r| {
+                let mut b = Vec::new();
+                std::io::Read::read_to_end(&mut r.into_reader(), &mut b).ok()?;
+                pack_ok(&b).then_some(b)
+            });
+            let saved = got.map(|b| {
+                let tmp = pack_path().with_extension("part");
+                std::fs::write(&tmp, b).is_ok() && std::fs::rename(&tmp, pack_path()).is_ok()
+            });
+            if saved != Some(true) {
+                crate::errlog::note("couldn't download the item picture pack from GitHub - icons come one by one from Allakhazam instead");
+                PACK_FAILED.store(true, Ordering::SeqCst);
+            }
+        });
+    }
+    None
+}
+
+/// The pack is being downloaded right now (icons wait for it rather than fetching one by one).
+fn pack_pending() -> bool {
+    PACK.get().is_none() && !PACK_FAILED.load(std::sync::atomic::Ordering::SeqCst) && !eql_quest_finder::offline()
+}
 
 fn bundled(id: u32) -> Option<&'static [u8]> {
+    let bundle: &'static [u8] = pack()?;
     static IX: OnceLock<HashMap<u32, (usize, usize)>> = OnceLock::new();
     let ix = IX.get_or_init(|| {
         let mut m = HashMap::new();
-        if BUNDLE.len() < 8 || &BUNDLE[..4] != b"EQIC" {
+        if bundle.len() < 8 || &bundle[..4] != b"EQIC" {
             return m;
         }
-        let rd = |o: usize| u32::from_le_bytes([BUNDLE[o], BUNDLE[o + 1], BUNDLE[o + 2], BUNDLE[o + 3]]) as usize;
+        let rd = |o: usize| u32::from_le_bytes([bundle[o], bundle[o + 1], bundle[o + 2], bundle[o + 3]]) as usize;
         let n = rd(4);
         let mut o = 8;
         for _ in 0..n {
-            if o + 8 > BUNDLE.len() {
+            if o + 8 > bundle.len() {
                 break;
             }
             let (id, len) = (rd(o) as u32, rd(o + 4));
@@ -63,7 +112,7 @@ fn bundled(id: u32) -> Option<&'static [u8]> {
         }
         m
     });
-    ix.get(&id).and_then(|(o, l)| BUNDLE.get(*o..*o + *l))
+    ix.get(&id).and_then(|(o, l)| bundle.get(*o..*o + *l))
 }
 
 /// Icons looked up by hand (ZAM item pages) for quest rewards no other source has.
@@ -151,6 +200,15 @@ impl App {
     pub(crate) fn icon_tex(&self, ctx: &egui::Context, id: u32) -> Option<egui::TextureId> {
         let mut tex = self.icons.tex.borrow_mut();
         let png = dir().join(format!("item_{id}.png"));
+        if !tex.contains_key(&id) && bundled(id).is_none() && !png.exists() && eql_quest_finder::offline() {
+            // offline: no picture yet (asked again once you're back online)
+            return None;
+        }
+        if !tex.contains_key(&id) && bundled(id).is_none() && pack_pending() && !png.exists() {
+            // the picture pack is on its way: wait for it
+            ctx.request_repaint_after(Duration::from_millis(1000));
+            return None;
+        }
         let state = tex.entry(id).or_insert_with(|| {
             if let Some(img) = bundled(id).and_then(decode_bytes) {
                 return IconState::Ready(ctx.load_texture(format!("item_{id}"), img, egui::TextureOptions::LINEAR));

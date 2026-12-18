@@ -6,7 +6,7 @@ use eql_quest_finder::Fetch;
 use std::collections::HashSet;
 
 /// When the built-in quest data was made (unix secs) - the first check looks back to here.
-pub const BUILT_AT: i64 = 1797601378; // built-in data made (unix seconds)
+pub const BUILT_AT: i64 = 1797633764; // built-in data made (unix seconds)
 
 const API: &str = "https://eqlwiki.com/api.php?";
 const EVERY: Duration = Duration::from_secs(20 * 60);
@@ -36,8 +36,8 @@ pub fn iso(secs: i64) -> String {
 /// Every wiki page title the quest data depends on.
 pub fn watched_titles(d: &quests::Data) -> HashSet<String> {
     let mut t: HashSet<String> = HashSet::new();
-    for (_, _, _, _, page) in updater::QUESTS {
-        t.insert(tkey(page));
+    for (_, _, _, _, page) in updater::quest_list() {
+        t.insert(tkey(&page));
     }
     for q in &d.quests {
         t.insert(tkey(&sourcing::quest_page(q)));
@@ -82,7 +82,7 @@ pub const ACH_PAGE: &str = "Category:Achievements";
 /// Only guides that matter here: the EverQuest Legends section, epics, Kunark, our quests' guides.
 pub fn eqp_changes(http: &dyn Fetch, since: i64) -> Result<Vec<(String, String, String)>, String> {
     let after = iso(since).trim_end_matches('Z').to_string();
-    let ours: HashSet<String> = updater::QUESTS.iter().filter_map(|q| sources::eqp_quest(q.0)).chain(["epic_monk", "epic_rogue"].iter().filter_map(|q| sources::eqp_quest(q))).collect();
+    let ours: HashSet<String> = updater::quest_list().iter().filter_map(|q| sources::eqp_quest(&q.0)).chain(["epic_monk", "epic_rogue"].iter().filter_map(|q| sources::eqp_quest(q))).collect();
     let mut out = Vec::new();
     for kind in ["pages", "posts"] {
         let url = format!("https://www.eqprogression.com/wp-json/wp/v2/{kind}?modified_after={after}&per_page=100&orderby=modified&_fields=link,modified_gmt,title");
@@ -126,7 +126,7 @@ pub fn changes_since(http: &dyn Fetch, since: i64) -> Result<Vec<(String, String
 impl App {
     /// Every 20 minutes: did the wiki change anything our quests use? Then rebuild in the background.
     pub(crate) fn wiki_tick(&mut self, ctx: &egui::Context) {
-        if (!self.settings.wiki_auto && !self.wiki_force) || self.wiki_busy || self.qd_busy {
+        if self.settings.offline || (!self.settings.wiki_auto && !self.wiki_force) || self.wiki_busy || self.qd_busy {
             return;
         }
         let due = self.wiki_force || self.wiki_next.map(|t| Instant::now() >= t).unwrap_or(true);

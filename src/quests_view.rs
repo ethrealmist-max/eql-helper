@@ -265,7 +265,7 @@ impl App {
                 "turnin" => pal.pink,
                 _ => pal.item,
             } };
-            ui.label(RichText::new(format!("{icon} {word}")).small().strong().color(bc));
+            ui.label(RichText::new(format!("{icon} {word}")).small().strong().color(bc)).icon_tip(&format!("{icon} {word}"));
             if kind == "collect" {
                 if let Some(it) = kill.2 {
                     self.item_icon(ui, it, 20.0);
@@ -937,7 +937,7 @@ impl App {
                                 toggles.push((id.clone(), true));
                             }
                         }
-                        ui.label(RichText::new(verb).strong().color(col));
+                        ui.label(RichText::new(verb).strong().color(col)).icon_tip(verb);
                         if !rest.is_empty() {
                             ui.label(RichText::new(&rest).strong());
                         }

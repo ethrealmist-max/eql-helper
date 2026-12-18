@@ -127,7 +127,7 @@ impl App {
                     ui.add_space(18.0);
                     let _ = item;
                     ui.horizontal_wrapped(|ui| {
-                        if self.linked_text_r(ui, &format!("• {j}"), |s| RichText::new(s).small(), self.pal.teal).map(|r| r.on_hover_text("Click: open the quest").clicked()).unwrap_or(false) {
+                        if self.linked_text_r(ui, &format!("• {j}"), |s| RichText::new(s).small(), self.pal.teal).map(|r| r.on_hover_text(if j.starts_with("★ ") { "★ = a quest you're tracking. Click: open the quest" } else { "Click: open the quest" }).clicked()).unwrap_or(false) {
                             *go = Some(home::Jump::Quest(*qi));
                         }
                     });

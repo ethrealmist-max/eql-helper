@@ -182,19 +182,23 @@ pub fn play(sound: Sound) {
     let _ = sound;
 }
 
-/// Show a Windows notification (runs on its own thread so the window never stalls).
+/// Something worth telling you (a quest item looted, a step done, a timer...). It used to be a
+/// Windows notification; now the newest few show on the in-game overlay instead (see recent()).
 pub fn popup(title: String, body: String) {
-    #[cfg(windows)]
-    std::thread::spawn(move || {
-        let _ = notify_rust::Notification::new()
-            .summary(&title)
-            .body(&body)
-            .sound_name("Silent") // our own chime (or none) plays instead
-            .timeout(notify_rust::Timeout::Milliseconds(8000))
-            .show();
-    });
-    #[cfg(not(windows))]
-    let _ = (title, body);
+    if let Ok(mut q) = NOTICES.lock() {
+        q.push((crate::history::now_secs(), title, body));
+        let n = q.len();
+        if n > 20 {
+            q.drain(..n - 20);
+        }
+    }
+}
+
+static NOTICES: std::sync::Mutex<Vec<(i64, String, String)>> = std::sync::Mutex::new(Vec::new());
+
+/// The newest `n` notices, newest first: (when, title, text).
+pub fn recent(n: usize) -> Vec<(i64, String, String)> {
+    NOTICES.lock().map(|q| q.iter().rev().take(n).cloned().collect()).unwrap_or_default()
 }
 
 #[cfg(test)]

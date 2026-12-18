@@ -35,6 +35,15 @@ impl App {
             }
             self.fac_refresh(true);
             self.setup_open = !self.settings.setup_seen || self.setup_problems() > 0;
+            // after an update: what's new (a brand-new user gets the setup list instead)
+            if self.settings.seen_version != selfupdate::VERSION {
+                if self.settings.setup_seen {
+                    self.whatsnew_open = true;
+                } else {
+                    self.settings.seen_version = selfupdate::VERSION.to_string();
+                    self.save_settings();
+                }
+            }
             self.char_refresh(ctx);
         }
         if self.lfm_request.take() {
@@ -263,6 +272,7 @@ impl App {
                     }
                     self.ui_attention_badge(ui);
                     self.ui_update_badge(ui);
+                    self.ui_char_picker(ui);
                     if ui.add(egui::Button::new(RichText::new("🗕").size(16.0)).min_size(egui::vec2(32.0, 32.0))).on_hover_text("Compact mode: a small window with just this zone, next steps and warnings").clicked() {
                         self.set_compact(ctx, true);
                     }
@@ -326,8 +336,18 @@ impl App {
                     ui.add(egui::ProgressBar::new(d as f32 / t.max(1) as f32).desired_width(200.0).show_percentage());
                 }
                 ui.label(&self.status);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.add(egui::Label::new(RichText::new(format!("v{}", selfupdate::VERSION)).small().color(pal.weak)).sense(egui::Sense::click())).on_hover_text("What's new in this version").clicked() {
+                        self.whatsnew_open = true;
+                    }
+                    if self.settings.offline && ui.add(egui::Label::new(RichText::new("🔌 Offline Only Mode").small().strong().color(pal.amber)).sense(egui::Sense::click())).on_hover_text("Offline Only Mode is on: the app doesn't connect to the internet. Click to change it.").clicked() {
+                        self.set_tab(Tab::Log);
+                        self.set_sec = 3;
+                    }
+                });
             });
         });
+        self.ui_whatsnew(ctx);
 
         // ---------------- right side: depends on the section
         match section_of(self.tab) {
@@ -408,6 +428,10 @@ impl App {
                 }
                 Tab::Spares => {
                     self.ui_spares(ui, pal);
+                    return;
+                }
+                Tab::Exalts => {
+                    self.ui_exalts(ui, pal);
                     return;
                 }
                 Tab::Potential => {

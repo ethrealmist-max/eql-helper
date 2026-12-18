@@ -76,7 +76,7 @@ impl App {
                         let (icon, word) = icons::step(&st.kind);
                         ui.horizontal_wrapped(|ui| {
                             ui.add_space(14.0);
-                            ui.label(RichText::new(format!("{icon} {word}")).small().strong().color(pal.weak));
+                            ui.label(RichText::new(format!("{icon} {word}")).small().strong().color(pal.weak)).icon_tip(&format!("{icon} {word}"));
                             self.linked_text(ui, &st.text.replace('→', "->"), |s| RichText::new(s).small(), pal.teal);
                             if let Some(z) = &st.zone {
                                 self.ent(ui, z, sources::Ent::Zone, RichText::new(z).small().color(pal.teal));

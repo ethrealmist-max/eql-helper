@@ -449,7 +449,7 @@ impl App {
                                     "BUY" => pal.amber,
                                     _ => pal.item,
                                 };
-                                ui.label(RichText::new(format!("{} {}", l.icon, l.verb)).small().strong().color(col));
+                                ui.label(RichText::new(format!("{} {}", l.icon, l.verb)).small().strong().color(col)).icon_tip(&format!("{} {}", l.icon, l.verb));
                                 self.linked_text(ui, &l.text, |s: &str| RichText::new(s), pal.teal);
                                 if let Some(w) = &l.way {
                                     let wc = match l.sure.as_str() {

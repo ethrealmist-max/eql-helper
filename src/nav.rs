@@ -86,6 +86,8 @@ impl App {
                 self.sub_tab(ui, Tab::Inventory, "My quest items".into(), pal.item);
                 let ns = self.spares().0.len();
                 self.sub_tab(ui, Tab::Spares, if ns > 0 { format!("♻ Spare quest items ({ns})") } else { "♻ Spare quest items".into() }, pal.good);
+                let nx = self.my_exalts().0.len();
+                self.sub_tab(ui, Tab::Exalts, if nx > 0 { format!("💎 Exaltations ({nx})") } else { "💎 Exaltations".into() }, pal.teal);
                 self.sub_tab(ui, Tab::History, format!("Loot history ({n_hist})"), pal.tabs[1]);
                 self.sub_tab(ui, Tab::Drops, "📊 Drop rates".into(), pal.orange);
             }

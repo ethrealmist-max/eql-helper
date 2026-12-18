@@ -221,6 +221,26 @@ impl Fight {
 /// How you show up in the breakdowns.
 pub const ME: &str = "You";
 
+/// A fight summary to paste: one line for /gsay, or a small table for Discord. Top 6 by damage.
+pub fn share_text(f: &Fight, me: &str, discord: bool) -> String {
+    let total = f.total().max(1);
+    let mut rows: Vec<(String, u64)> = f.dealt.iter().map(|(k, w)| (if k == ME && !me.is_empty() { me.to_string() } else { k.clone() }, w.dmg)).filter(|r| r.1 > 0).collect();
+    rows.sort_by(|a, b| b.1.cmp(&a.1));
+    let secs = f.secs().max(1);
+    let head = format!("{} in {}s - {} dmg, {:.0} DPS{}", f.enemy, secs, num(total), total as f64 / secs as f64, if f.died { " (died)" } else { "" });
+    if discord {
+        let mut t = format!("**{head}**\n```\n");
+        for (n, d) in rows.iter().take(6) {
+            t.push_str(&format!("{:<16} {:>9}  {:>6.0} DPS  {:>3.0}%\n", n, num(*d), *d as f64 / secs as f64, *d as f64 * 100.0 / total as f64));
+        }
+        t.push_str("```");
+        t
+    } else {
+        let parts: Vec<String> = rows.iter().take(6).map(|(n, d)| format!("{n} {} ({:.0}%)", num(*d), *d as f64 * 100.0 / total as f64)).collect();
+        format!("/gsay {head}: {}", parts.join(", "))
+    }
+}
+
 /// "Kaora`s warder" -> Some("Kaora") (a player's pet)
 pub fn pet_owner(name: &str) -> Option<&str> {
     let (o, _) = name.split_once("`s ").or_else(|| name.split_once("'s "))?;
@@ -1121,6 +1141,15 @@ impl App {
             };
             ui.label(RichText::new(txt).strong().color(col));
             ui.label(RichText::new(ago(f.end)).small().color(pal.weak));
+            let me = if self.chr.name.is_empty() { self.settings.character.clone() } else { self.chr.name.clone() };
+            if ui.small_button("📋 /gsay").on_hover_text("Copy a one-line summary to paste in game (group chat)").clicked() {
+                ui.ctx().copy_text(share_text(f, &me, false));
+                self.status = "Fight summary copied - paste it in game.".into();
+            }
+            if ui.small_button("📋 Discord").on_hover_text("Copy a short table for Discord").clicked() {
+                ui.ctx().copy_text(share_text(f, &me, true));
+                self.status = "Fight summary copied for Discord.".into();
+            }
         });
         let total = f.total();
         let mine = f.mine();

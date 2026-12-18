@@ -74,6 +74,31 @@ pub const SECTIONS: &[(&str, &[Entry])] = &[
         ],
     ),
     (
+        "What the little icons mean",
+        &[
+            e("🏦", "Take out of storage", "The item is in your bank, Dragon's Hoard or Tradeskill Depot - get it out before the hand-in."),
+            e("📦", "Get / inventory export", "On a step: collect this item. Elsewhere: your /outputfile inventory file."),
+            e("✋", "Get", "Collect this item (loot, buy or make it)."),
+            e("💬", "Talk", "Hail the NPC and say the words in the step."),
+            e("🎁", "Hand in", "Give the item(s) to the NPC."),
+            e("⚔", "Kill", "Hunt the mob (or what drops the item) and loot it. Also the Warrior class icon."),
+            e("🌿", "Forage", "Use the Forage skill in that zone. Also the Druid class icon."),
+            e("✨", "Ground spawn", "Pick it up off the ground at set spots."),
+            e("💰", "Buy / coin", "A vendor sells it - or coin you looted or got from selling."),
+            e("⚒", "Craft / Tradeskill Depot", "Make it with a tradeskill combine - or it's in your Tradeskill Depot."),
+            e("🎒", "Bags", "Carried in your bags."),
+            e("🏰", "Bank / town", "In your bank. On a trip plan: a town errand. Also zone access & key quests."),
+            e("🐉", "Dragon's Hoard", "In your Dragon's Hoard. Also the Iksar class quests."),
+            e("🗝", "Key ring", "On your key ring."),
+            e("🌟", "New", "The first time you've looted this item."),
+            e("★", "Named / tracked", "A named mob, or a quest you're tracking."),
+            e("👑", "Epic", "An epic quest."),
+            e("💎", "Ring / Exaltation", "Di'Zok ring quests, or Exaltations."),
+            e("⚠", "Problem", "Something needs fixing: loot filter, storage or missing data."),
+            e("📍", "Location", "Click to copy the /way command."),
+        ],
+    ),
+    (
         "The screens",
         &[
             e("🏠", "Home", "Everything at a glance (who you are, tracked quests, where to go next, what's needed in your zone, problems), plus the EQL patch notes."),
@@ -126,7 +151,12 @@ impl App {
                         self.help_topic.clear();
                     }
                 });
-                ui.label(RichText::new("Everything here is read from files the game writes and from public websites - nothing touches the game itself.").small().color(pal.weak));
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("Everything here is read from files the game writes and from public websites - nothing touches the game itself.").small().color(pal.weak));
+                    if ui.small_button("🐞 Report a problem").on_hover_text("Opens a new GitHub issue with your app version and recent errors filled in - you can edit it all before sending").clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(errlog::report_url()));
+                    }
+                });
                 ui.separator();
                 let needle = self.help_topic.trim().to_lowercase();
                 egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
@@ -224,5 +254,61 @@ impl App {
                 self.save_settings();
             }
         });
+    }
+}
+
+impl App {
+    /// "What's new" - this version's release notes; opens by itself once after an update.
+    pub(crate) fn ui_whatsnew(&mut self, ctx: &egui::Context) {
+        if !self.whatsnew_open {
+            return;
+        }
+        let pal = self.pal;
+        let mut open = true;
+        let mut ok = false;
+        egui::Window::new(RichText::new(format!("✨ What's new in EQL Helper {}", selfupdate::VERSION)).strong().size(17.0))
+            .open(&mut open)
+            .collapsible(false)
+            .default_width(560.0)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                    // a bullet's wrapped lines start with two spaces: join them back up
+                    let mut paras: Vec<String> = Vec::new();
+                    for l in include_str!("../RELEASE_NOTES.md").lines().skip(1) {
+                        if l.starts_with("  ") && !l.trim().is_empty() {
+                            if let Some(last) = paras.last_mut() {
+                                last.push(' ');
+                                last.push_str(l.trim());
+                                continue;
+                            }
+                        }
+                        paras.push(l.trim_end().to_string());
+                    }
+                    for t in paras {
+                        if t.is_empty() {
+                            ui.add_space(4.0);
+                        } else if let Some(b) = t.strip_prefix("- ") {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(RichText::new("•").color(pal.accent));
+                                ui.label(b);
+                            });
+                        } else {
+                            ui.label(RichText::new(t).strong());
+                        }
+                    }
+                });
+                ui.separator();
+                if ui.button(RichText::new("Got it").strong()).clicked() {
+                    ok = true;
+                }
+            });
+        if !open || ok {
+            self.whatsnew_open = false;
+            if self.settings.seen_version != selfupdate::VERSION {
+                self.settings.seen_version = selfupdate::VERSION.to_string();
+                self.save_settings();
+            }
+        }
     }
 }

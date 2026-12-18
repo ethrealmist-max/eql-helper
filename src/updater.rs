@@ -13,24 +13,57 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 const API: &str = "https://eqlwiki.com/api.php?";
 
-pub const QUESTS: &[(&str, &str, &str, &str, &str)] = &[
-    ("war_pikes", "Warrior Pike Quests", "Warrior", "class", "Warrior Pike Quests"),
-    ("sk_greenmist", "Greenmist (Crusader's Tests)", "Shadow Knight", "class", "Crusader's Tests"),
-    ("mnk_shackles", "Monk Shackle Quests", "Monk", "class", "Monk Shackle Quests"),
-    ("nec_skullcaps", "Necromancer Skullcap Quests", "Necromancer", "class", "Necromancer Skullcap Quests"),
-    ("shm_skulls", "Shaman Skull Quests", "Shaman", "class", "Shaman Skull Quests"),
-    ("bst_claw", "Claw of the Spiritual Elder", "Beastlord", "class", "Claw of the Spiritual Elder Quest"),
-    ("iks_penance", "The Penance (replace your starting robe/weapon)", "All Iksar", "class", "The Penance"),
-    ("brd_rog_guise", "Guise of the Coercer (High Elf illusion mask)", "Bard/Rogue", "class", "Stanos' Head"),
-    ("pal_sk_torrid", "The Torrid Corruptor", "Paladin/Shadow Knight", "class", "The Torrid Corruptor"),
-    ("dz_1_signet", "Di'Zok Ring 1: Signet of Service", "Di'Zok Rings", "ring", "Di'Zok Signet of Service Quest"),
-    ("dz_2_regal", "Di'Zok Ring 2: Regal Band of Bathezid", "Di'Zok Rings", "ring", "Regal Band of Bathezid Quest"),
-    ("dz_3_cord", "Di'Zok Ring 3: Spirit Wracked Cord", "Di'Zok Rings", "ring", "Spirit Wracked Cord Quest"),
-    // Nektropos Castle (EQL-only zone; not the EverQuest II one), in order
-    ("nek_1_access", "Nektropos Castle 1: Access (Hate, Betrayal, and Trust)", "Nektropos Castle", "access", "Hate, Betrayal, and Trust"),
-    ("nek_2_tragic", "Nektropos Castle 2: The Tragic Tale of House Everling", "Nektropos Castle", "access", "The Tragic Tale of House Everling"),
-    ("nek_3_betrayer", "Nektropos Castle 3: The Betrayer", "Nektropos Castle", "access", "The Betrayer"),
-];
+/// The quests and the wiki page each comes from (the epics are added on top). Read from
+/// src/data/quest_pages.json - or the newer copy from GitHub, fetched when you update quest data.
+pub fn quest_list() -> Vec<(String, String, String, String, String)> {
+    let text = remote_text("quest_pages").unwrap_or_else(|| include_str!("data/quest_pages.json").to_string());
+    let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    let list: Vec<(String, String, String, String, String)> = v["quests"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|q| Some((q["id"].as_str()?.to_string(), q["name"].as_str()?.to_string(), q["class"].as_str()?.to_string(), q["kind"].as_str()?.to_string(), q["page"].as_str()?.to_string())))
+        .collect();
+    if list.len() < 5 {
+        // a broken download: use the copy built into the app
+        let v: Value = serde_json::from_str(include_str!("data/quest_pages.json")).unwrap_or(Value::Null);
+        return v["quests"].as_array().into_iter().flatten().filter_map(|q| Some((q["id"].as_str()?.to_string(), q["name"].as_str()?.to_string(), q["class"].as_str()?.to_string(), q["kind"].as_str()?.to_string(), q["page"].as_str()?.to_string()))).collect();
+    }
+    list
+}
+
+/// Newer copies of the hand-checked quest files, fetched from GitHub at the start of an update
+/// (name -> text). Empty when GitHub couldn't be reached: the copies built into the app are used.
+static REMOTE: std::sync::Mutex<Option<HashMap<String, String>>> = std::sync::Mutex::new(None);
+
+fn remote_text(name: &str) -> Option<String> {
+    REMOTE.lock().ok()?.as_ref()?.get(name).cloned()
+}
+
+/// Fetch the newest quest list and hand-checked fixes from the app's GitHub repository.
+/// Returns a line for the update log.
+pub fn fetch_remote(http: &dyn Fetch) -> String {
+    let base = format!("https://raw.githubusercontent.com/{}/main/src/data", crate::selfupdate::REPO);
+    let mut got = HashMap::new();
+    for name in ["quest_pages", "quest_fixes"] {
+        if let Ok(t) = http.get(&format!("{base}/{name}.json")) {
+            // only keep it if it's sound JSON of the right shape
+            let ok = serde_json::from_str::<Value>(&t).map(|v| if name == "quest_pages" { v["quests"].as_array().map(|a| a.len() >= 5).unwrap_or(false) } else { v["fixes"].is_array() }).unwrap_or(false);
+            if ok {
+                got.insert(name.to_string(), t);
+            }
+        }
+    }
+    let n = got.len();
+    if let Ok(mut r) = REMOTE.lock() {
+        *r = Some(got);
+    }
+    if n == 2 {
+        "Quest list and hand-checked fixes: the newest from GitHub.".into()
+    } else {
+        "Quest list and hand-checked fixes: couldn't reach GitHub, used the copies built into the app.".into()
+    }
+}
 const EPICS: &[&str] = &[
     "Bard", "Beastlord", "Berserker", "Cleric", "Druid", "Enchanter", "Magician", "Monk", "Necromancer", "Paladin", "Ranger", "Rogue", "Shadow Knight", "Shaman", "Warrior", "Wizard",
 ];
@@ -879,7 +912,7 @@ pub struct Built {
 pub fn build(http: &dyn Fetch, progress: &dyn Fn(String)) -> Result<Built, String> {
     let mut log = Vec::new();
     let r = R::new();
-    let mut quests_def: Vec<(String, String, String, String, String)> = QUESTS.iter().map(|q| (q.0.into(), q.1.into(), q.2.into(), q.3.into(), q.4.into())).collect();
+    let mut quests_def: Vec<(String, String, String, String, String)> = quest_list();
     for c in EPICS {
         quests_def.push((format!("epic_{}", c.to_lowercase().replace(' ', "_")), format!("{c} Epic 1.0"), c.to_string(), "epic".into(), format!("{c} Epic Quest")));
     }
@@ -2116,7 +2149,8 @@ fn combine_how(body: &str, pos: usize, prev_zones: &[String], r: &R) -> Option<V
 
 /// Hand-checked corrections (src/data/quest_fixes.json, same as tools/build_quests.py apply_fixes).
 pub(crate) fn apply_fixes(quests: &mut [Value]) -> usize {
-    let Ok(fx) = serde_json::from_str::<Value>(include_str!("data/quest_fixes.json")) else { return 0 };
+    let text = remote_text("quest_fixes").unwrap_or_else(|| include_str!("data/quest_fixes.json").to_string());
+    let Ok(fx) = serde_json::from_str::<Value>(&text) else { return 0 };
     let mut n = 0;
     for f in fx["fixes"].as_array().into_iter().flatten() {
         let Some(q) = quests.iter_mut().find(|q| q["id"] == f["quest"]) else { continue };

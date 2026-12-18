@@ -67,6 +67,10 @@ pub fn parse_release(json: &str) -> Result<Release, String> {
     })
 }
 
+fn online() -> Result<(), String> {
+    if eql_quest_finder::offline() { Err(eql_quest_finder::OFFLINE_MSG.into()) } else { Ok(()) }
+}
+
 fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new().timeout(Duration::from_secs(120)).user_agent(&format!("EQL-Helper/{VERSION}")).try_proxy_from_env(true).build()
 }
@@ -74,6 +78,7 @@ fn agent() -> ureq::Agent {
 /// Ask GitHub for the newest release (in a background thread).
 pub fn check() -> Result<Release, String> {
     let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
+    online()?;
     let r = agent().get(&url).set("Accept", "application/vnd.github+json").call();
     match r {
         Ok(resp) => parse_release(&resp.into_string().map_err(|e| e.to_string())?),
@@ -96,6 +101,7 @@ pub fn install(rel: &Release) -> Result<(), String> {
     if rel.exe_url.is_empty() {
         return Err("no download link".into());
     }
+    online()?;
     let resp = agent().get(&rel.exe_url).set("Accept", "application/octet-stream").call().map_err(|e| format!("download failed: {e}"))?;
     let mut bytes = Vec::new();
     std::io::Read::read_to_end(&mut std::io::Read::take(resp.into_reader(), 200 * 1024 * 1024), &mut bytes).map_err(|e| format!("download failed: {e}"))?;
@@ -136,7 +142,7 @@ pub fn tidy() {
 impl App {
     /// Look for a new version now and then (start-up, then every few hours).
     pub(crate) fn update_tick(&mut self, ctx: &egui::Context) {
-        if !self.settings.update_check || matches!(self.upd_stage, Stage::Checking | Stage::Downloading | Stage::Ready) {
+        if self.settings.offline || !self.settings.update_check || matches!(self.upd_stage, Stage::Checking | Stage::Downloading | Stage::Ready) {
             return;
         }
         let now = history::now_secs();
@@ -258,7 +264,7 @@ impl App {
                 }
                 None => {}
             }
-            if !matches!(self.upd_stage, Stage::Checking | Stage::Downloading) && ui.small_button("Check now").clicked() {
+            if !matches!(self.upd_stage, Stage::Checking | Stage::Downloading) && ui.add_enabled(!self.settings.offline, egui::Button::new("Check now").small()).on_disabled_hover_text("Offline Only Mode is on").clicked() {
                 self.update_check_now(&ctx);
             }
         });

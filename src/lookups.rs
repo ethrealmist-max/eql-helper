@@ -399,6 +399,9 @@ impl App {
     /// Queue lookups for what's new: Exaltations in your inventory export, spells in your log without
     /// messages, and the weekly spell data check. Then work through the queue, one page every 1.5 s.
     pub(crate) fn lookups_tick(&mut self, ctx: &egui::Context) {
+        if self.settings.offline {
+            return;
+        }
         let now = Instant::now();
         if self.lookups.next.map(|t| now < t).unwrap_or(false) || self.lookups.busy {
             return;

@@ -58,7 +58,7 @@ impl App {
                                 if ui.checkbox(&mut self.settings.tray, "Minimise to the tray (icon by the clock)").on_hover_text("Click the tray icon to bring the window back; right-click it for Exit").changed() {
                                     self.save_settings();
                                 }
-                                if ui.checkbox(&mut self.settings.popup, "Windows notifications when you're in game").on_hover_text("Quest items, steps done, level-ups, raid resets - only while this window isn't in front").changed() {
+                                if ui.checkbox(&mut self.settings.popup, "Show alerts on the overlay (the last 3)").on_hover_text("Quest items, steps done, level-ups, raid resets, timers - the newest three show on the in-game overlay").changed() {
                                     self.save_settings();
                                 }
                                 if ui.button("❓ Help & glossary").clicked() {
@@ -86,6 +86,8 @@ impl App {
                     }
                     ui.add_space(6.0);
                     if self.set_sec == 3 {
+                        self.ui_offline(ui, &pal);
+                        ui.add_space(6.0);
                         self.ui_quest_data(ui, &pal);
                     }
                     if self.set_sec == 5 || self.set_sec == 0 {
@@ -172,7 +174,7 @@ impl App {
                     if self.set_sec == 1 {
                         group_box(ui, &pal, "Loot alerts", pal.amber, |ui| {
                             ui.horizontal_wrapped(|ui| {
-                                if ui.checkbox(&mut self.settings.popup, "Pop-up notification").changed() {
+                                if ui.checkbox(&mut self.settings.popup, "Show on the overlay").changed() {
                                     self.save_settings();
                                 }
                                 ui.label("Sound:");
@@ -372,7 +374,7 @@ impl App {
                 }
                 if self.wiki_busy {
                     ui.spinner();
-                } else if ui.small_button("🔄 Check now").on_hover_text("Ask the EQL wiki and EQProgression what changed").clicked() {
+                } else if ui.add_enabled(!self.settings.offline, egui::Button::new("🔄 Check now").small()).on_hover_text("Ask the EQL wiki and EQProgression what changed").on_disabled_hover_text("Offline Only Mode is on").clicked() {
                     self.check_sources_now();
                 }
             });
@@ -394,7 +396,7 @@ impl App {
                 if self.qd_busy {
                     ui.spinner();
                     ui.label(&self.status);
-                } else if ui.button(RichText::new("📥 Update quest data now").strong()).clicked() {
+                } else if ui.add_enabled(!self.settings.offline, egui::Button::new(RichText::new("📥 Update quest data now").strong())).on_disabled_hover_text("Offline Only Mode is on - turn it off above to update").clicked() {
                     self.start_quest_update(ui.ctx());
                 }
                 if quests::override_age().is_some() && !self.qd_busy && ui.button("Go back to built-in data").clicked() {
@@ -408,6 +410,30 @@ impl App {
                     self.qd_log = vec!["Back to the built-in quest data.".into()];
                 }
             });
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("🐞 Report a problem").on_hover_text("Opens a new GitHub issue with your app version and recent errors filled in - you can edit it all before sending").clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(errlog::report_url()));
+                }
+                let n = self.memo("errlog_n", 5000, |_| errlog::tail(500).len());
+                if n > 0 && ui.small_button(format!("📄 Error log ({n} lines)")).on_hover_text(errlog::path().display().to_string()).clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(format!("file:///{}", errlog::path().display().to_string().replace('\\', "/"))));
+                }
+            });
+            let hist = self.memo("qchanges", 2000, |_| questdiff::load());
+            if !hist.is_empty() {
+                egui::CollapsingHeader::new(RichText::new(format!("📜 Quest changes ({} update(s))", hist.len())).small()).id_salt("qchanges").show(ui, |ui| {
+                    for (i, u) in hist.iter().enumerate() {
+                        let when = history::fmt_local(u.t, crate::local_offset_secs());
+                        let head = format!("{when} - {}", u.lines.first().cloned().unwrap_or_default());
+                        egui::CollapsingHeader::new(RichText::new(head).small()).id_salt(("qch", i)).default_open(i == 0).show(ui, |ui| {
+                            for l in u.lines.iter().skip(1) {
+                                let col = if l.starts_with('+') { pal.good } else if l.starts_with('-') { pal.warn } else { ui.visuals().text_color() };
+                                ui.label(RichText::new(l).small().color(col));
+                            }
+                        });
+                    }
+                });
+            }
             if !self.qd_log.is_empty() {
                 egui::CollapsingHeader::new(RichText::new("Last update log").small()).id_salt("qd_log").show(ui, |ui| {
                     for l in &self.qd_log {
@@ -479,3 +505,43 @@ impl App {
             });
     }
 }
+
+impl App {
+    /// Offline mode: one switch that stops every internet connection the app makes.
+    pub(crate) fn ui_offline(&mut self, ui: &mut egui::Ui, pal: &Palette) {
+        let col = if self.settings.offline { pal.amber } else { pal.teal };
+        group_box(ui, pal, "🔌 Internet", col, |ui| {
+            let mut off = self.settings.offline;
+            if ui.checkbox(&mut off, RichText::new("Offline Only Mode - never connect to the internet").strong()).on_hover_text("The app won't download or check anything. Your own logs and exports keep working.").changed() {
+                self.settings.offline = off;
+                eql_quest_finder::set_offline(off);
+                self.save_settings();
+                self.status = if off { "Offline Only Mode on - the app won't connect to the internet.".into() } else { "Offline Only Mode off - downloads and checks start again.".into() };
+            }
+            if self.settings.offline {
+                egui::Frame::none().fill(pal.amber.linear_multiply(0.12)).rounding(6.0).inner_margin(8.0).show(ui, |ui| {
+                    ui.label(RichText::new("⚠ While Offline Only Mode is on, these don't work:").strong().color(pal.amber));
+                    for l in OFFLINE_LOSES {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.add_space(10.0);
+                            ui.label(RichText::new(format!("• {l}")).small());
+                        });
+                    }
+                    ui.label(RichText::new("Still works: everything read from your log and /outputfile exports (quests, loot, damage meter, overlay, timers, sessions...), the built-in quest data, and anything already downloaded. Links you click still open in your web browser.").small().color(pal.weak));
+                });
+            } else {
+                ui.label(RichText::new("The app connects to: the EQL wiki (quest data, item stats, spell durations, patch notes), GitHub (app updates, quest fixes, item pictures), TAKP and Allakhazam (spawn points, drops, item pictures) and Lucy. Turn on Offline Only Mode to stop all of it.").small().color(pal.weak));
+            }
+        });
+    }
+}
+
+/// What stops working in offline mode (shown as a warning when it's on).
+const OFFLINE_LOSES: &[&str] = &[
+    "Quest data updates and the automatic \"the wiki changed\" checks",
+    "App update checks (you won't hear about new versions)",
+    "Patch notes",
+    "Looking up items, NPCs and spells you haven't looked up before: Exaltation effects, gear optimizer stats, new spell durations, wiki hints, mob info",
+    "Item pictures that haven't been downloaded yet",
+    "Tradeskill recipe updates and the item \"Look up\" box",
+];

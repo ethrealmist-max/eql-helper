@@ -57,6 +57,21 @@ impl App {
                 sections.insert(0, hud::Section { title, col: self.pal.warn, lines, bars });
             }
             // what the mob you're fighting now is good for
+            // the newest alerts (quest items, steps done, timers...), for 15 minutes
+            if self.settings.popup {
+                let now = history::now_secs();
+                let rec: Vec<(String, egui::Color32)> = alert::recent(3)
+                    .into_iter()
+                    .filter(|(t, _, _)| now - t < 15 * 60)
+                    .map(|(t, title, body)| {
+                        let first = body.lines().next().unwrap_or("").to_string();
+                        (format!("{title}{}{} · {}", if first.is_empty() { "" } else { " - " }, first, ago(t)), egui::Color32::from_gray(225))
+                    })
+                    .collect();
+                if !rec.is_empty() {
+                    sections.push(hud::Section { title: "🔔 Recent".into(), col: self.pal.accent, lines: rec, bars: vec![] });
+                }
+            }
             // the mob you're on now, or the last one for 20 s after the fight (like the damage meter)
             let now = history::now_secs();
             let mob = self
@@ -207,9 +222,9 @@ impl App {
                             if let Some(x) = &xp {
                                 ui.label(RichText::new(x).color(pal.violet));
                             }
-                            ui.label(RichText::new(format!("🎒 {n} here")).color(if *n > 0 { pal.item } else { pal.weak }));
+                            ui.label(RichText::new(format!("🎒 {n} here")).color(if *n > 0 { pal.item } else { pal.weak })).on_hover_text("Quest items in your bags that are used in this zone");
                             if *fetch > 0 {
-                                ui.label(RichText::new(format!("🏦 {fetch} to take out")).color(Color32::from_rgb(255, 180, 80)));
+                                ui.label(RichText::new(format!("🏦 {fetch} to take out")).color(Color32::from_rgb(255, 180, 80))).icon_tip("🏦");
                             }
                             if *risky > 0 {
                                 ui.label(RichText::new(format!("⚠ {risky} sold by filter")).strong().color(Color32::from_rgb(255, 110, 110)));

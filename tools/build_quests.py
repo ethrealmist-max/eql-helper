@@ -13,26 +13,8 @@ import difflib, json, os, re, sys, time, urllib.parse, urllib.request
 API = "https://eqlwiki.com/api.php?"
 OUT = sys.argv[1] if len(sys.argv) > 1 else "src/quests.json"
 
-QUESTS = [
-    # (id, display name, class, kind, wiki page)
-    ("war_pikes", "Warrior Pike Quests", "Warrior", "class", "Warrior Pike Quests"),
-    ("sk_greenmist", "Greenmist (Crusader's Tests)", "Shadow Knight", "class", "Crusader's Tests"),
-    ("mnk_shackles", "Monk Shackle Quests", "Monk", "class", "Monk Shackle Quests"),
-    ("nec_skullcaps", "Necromancer Skullcap Quests", "Necromancer", "class", "Necromancer Skullcap Quests"),
-    ("shm_skulls", "Shaman Skull Quests", "Shaman", "class", "Shaman Skull Quests"),
-    ("bst_claw", "Claw of the Spiritual Elder", "Beastlord", "class", "Claw of the Spiritual Elder Quest"),
-    ("iks_penance", "The Penance (replace your starting robe/weapon)", "All Iksar", "class", "The Penance"),
-    ("brd_rog_guise", "Guise of the Coercer (High Elf illusion mask)", "Bard/Rogue", "class", "Stanos' Head"),
-    ("pal_sk_torrid", "The Torrid Corruptor", "Paladin/Shadow Knight", "class", "The Torrid Corruptor"),
-    # Di'Zok ring line (Chardok), in order
-    ("dz_1_signet", "Di'Zok Ring 1: Signet of Service", "Di'Zok Rings", "ring", "Di'Zok Signet of Service Quest"),
-    ("dz_2_regal", "Di'Zok Ring 2: Regal Band of Bathezid", "Di'Zok Rings", "ring", "Regal Band of Bathezid Quest"),
-    ("dz_3_cord", "Di'Zok Ring 3: Spirit Wracked Cord", "Di'Zok Rings", "ring", "Spirit Wracked Cord Quest"),
-    # Nektropos Castle (EQL-only zone; not the EverQuest II one), in order
-    ("nek_1_access", "Nektropos Castle 1: Access (Hate, Betrayal, and Trust)", "Nektropos Castle", "access", "Hate, Betrayal, and Trust"),
-    ("nek_2_tragic", "Nektropos Castle 2: The Tragic Tale of House Everling", "Nektropos Castle", "access", "The Tragic Tale of House Everling"),
-    ("nek_3_betrayer", "Nektropos Castle 3: The Betrayer", "Nektropos Castle", "access", "The Betrayer"),
-]
+# the quests and their wiki pages (the epics are added below) - the same file the app reads
+QUESTS = [(q["id"], q["name"], q["class"], q["kind"], q["page"]) for q in json.load(open(os.path.join(os.path.dirname(__file__), "..", "src", "data", "quest_pages.json"), encoding="utf-8"))["quests"]]
 
 ZONE_ABBR = {"loio": "Lake of Ill Omen", "sonh": "Swamp of No Hope", "fob": "Field of Bone", "ej": "The Emerald Jungle",
              "ot": "The Overthere", "fm": "Frontier Mountains", "ww": "Warsliks Woods", "kc": "Karnor's Castle",

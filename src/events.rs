@@ -149,8 +149,9 @@ impl App {
                             self.settings.wiki_checked = if self.wiki_started > 0 { self.wiki_started } else { history::now_secs() };
                             self.wiki_started = 0;
                             self.save_settings();
+                            let summary = questdiff::load().first().map(|u| u.lines.first().cloned().unwrap_or_default()).unwrap_or_default();
                             if changed.is_empty() {
-                                self.toast(ToastKind::Info, "📥", "Quest data updated".into(), vec![format!("{} quests from eqlwiki", self.qdata.quests.len())]);
+                                self.toast(ToastKind::Info, "📥", "Quest data updated".into(), vec![summary]);
                             } else {
                                 let mut l = vec![format!("{} wiki page(s) changed:", changed.len())];
                                 l.push(changed.iter().take(5).cloned().collect::<Vec<_>>().join(", ") + if changed.len() > 5 { ", ..." } else { "" });
@@ -161,6 +162,7 @@ impl App {
                         }
                         Err(e) => {
                             self.status = format!("Quest data update failed: {e}");
+                            errlog::note(&format!("quest data update failed: {e}"));
                             self.qd_log = vec![format!("Failed: {e}"), "Your current quest data was kept.".into()];
                         }
                     }
@@ -189,7 +191,10 @@ impl App {
                     let tag = self.upd_release.as_ref().map(|r| r.tag.clone()).unwrap_or_default();
                     self.upd_stage = match r {
                         Ok(()) => selfupdate::Stage::Ready,
-                        Err(e) => selfupdate::Stage::Failed(e),
+                        Err(e) => {
+                            errlog::note(&format!("app update failed: {e}"));
+                            selfupdate::Stage::Failed(e)
+                        }
                     };
                     if self.upd_stage == selfupdate::Stage::Ready {
                         self.toast(ToastKind::Info, "⬆", format!("EQL Helper {tag} is ready"), vec!["Click ⬆ Restart to update, or it starts the next time you open the app".into()]);
