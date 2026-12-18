@@ -1,10 +1,13 @@
-# Builds the Windows .exe and publishes a GitHub Release whenever a version tag (v1.2.3) is pushed.
-# The app's own update check reads these releases.
+# Builds the Windows .exe and publishes a GitHub Release whenever the version in Cargo.toml goes up
+# on main (or on demand from the Actions tab). The release is tagged v<version>; the app's own
+# update check reads these releases.
 name: Release
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: ["Cargo.toml"]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -24,21 +27,34 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Check the version matches the tag
+      - name: Version, and whether it's already released
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           v=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          test "v$v" = "${GITHUB_REF_NAME}" || { echo "Cargo.toml says $v but the tag is ${GITHUB_REF_NAME}"; exit 1; }
+          echo "tag=v$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v$v is already released - nothing to do"
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Tests
+        if: steps.ver.outputs.skip != '1'
         run: cargo test --release
 
       - name: Build
+        if: steps.ver.outputs.skip != '1'
         run: |
           cargo build --release --target x86_64-pc-windows-gnu
           cp target/x86_64-pc-windows-gnu/release/eql_quest_finder.exe EQL-Helper.exe
 
       - name: Publish the release
+        if: steps.ver.outputs.skip != '1'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: EQL Helper ${{ steps.ver.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           files: EQL-Helper.exe
           body_path: RELEASE_NOTES.md

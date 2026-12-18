@@ -32,6 +32,7 @@ New versions: the app checks GitHub for updates and offers to install them (Sett
 ## Building it yourself
 
 Rust, cross-compiled from Linux: `cargo build --release --target x86_64-pc-windows-gnu`
-(needs `mingw-w64`). Pushing a tag like `v1.2.0` makes GitHub build and publish a release.
+(needs `mingw-w64`). Raising the version in `Cargo.toml` on `main` makes GitHub build and publish a release
+(notes from `RELEASE_NOTES.md`).
 
 Not affiliated with Daybreak Game Company. EverQuest is a registered trademark of Daybreak Game Company LLC.
