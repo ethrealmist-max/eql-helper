@@ -7,6 +7,8 @@ a damage meter, an in-game overlay and more.
 **It never touches the game.** No memory reading, no injection, no automation: only files on disk
 and public websites (mainly the [EQL wiki](https://eqlwiki.com)).
 
+![EQL Helper's Home screen: tracked quests with their next steps, game exports, problems to fix and where to go next](docs/screenshot.png)
+
 ## Get it
 
 1. Download `EQL-Helper.exe` from the newest [release](../../releases/latest).
