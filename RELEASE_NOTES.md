@@ -1,4 +1,4 @@
-First public release of EQL Helper.
+EQL Helper 1.1.0 - the first public release.
 
 - Quest checklists for the Iksar class quests, the Di'Zok rings, every Epic 1.0 and Nektropos Castle, built from the EQL wiki
 - Your quest items from /outputfile inventory, loot history, drop rates from your own kills
