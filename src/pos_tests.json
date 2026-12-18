@@ -1,0 +1,1725 @@
+{
+ "source": "https://eqlwiki.com/Plane_of_Sky",
+ "revision": "2026-09-29T18:14:10Z",
+ "islands": {
+  "1": {
+   "name": "Fairy Island",
+   "boss": "Thunder Spirit Princess"
+  },
+  "1.5": {
+   "name": "Noble Island",
+   "boss": "Noble Dojorn"
+  },
+  "2": {
+   "name": "Azarack Island",
+   "boss": "Protector of Sky"
+  },
+  "3": {
+   "name": "Harpy Island",
+   "boss": "Gorgalosk"
+  },
+  "4": {
+   "name": "Pegasus Island",
+   "boss": "Keeper of Souls"
+  },
+  "5": {
+   "name": "Spiroc Island",
+   "boss": "The Spiroc Lord"
+  },
+  "6": {
+   "name": "Bee Island",
+   "boss": "Bazzt Zzzt"
+  },
+  "7": {
+   "name": "Drake Island",
+   "boss": "Sister of the Spire"
+  },
+  "8": {
+   "name": "Veeshan Island",
+   "boss": "Eye of Veeshan"
+  }
+ },
+ "classes": [
+  {
+   "class": "Bard",
+   "giver": "Cilin Spellsinger",
+   "tests": [
+    {
+     "reward": "Mask of Song",
+     "quest": "Bard Test of Tone",
+     "phrase": "tone",
+     "runes": [
+      "Wind Rune Meda"
+     ],
+     "items": [
+      {
+       "name": "Light Woolen Mask",
+       "src": "3-Gorga",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Mantle of the Songweaver",
+     "quest": "Bard Test of Voice",
+     "phrase": "voice",
+     "runes": [
+      "Wind Rune Kala"
+     ],
+     "items": [
+      {
+       "name": "Light Woolen Mantle",
+       "src": "4-KoS",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Ervaj's Flute of Flight",
+     "quest": "Bard Test of Pitch",
+     "phrase": "pitch",
+     "runes": [
+      "Wind Rune Azia"
+     ],
+     "items": [
+      {
+       "name": "Crude Wooden Flute",
+       "src": "5-SL",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Amulet of the Fae",
+     "quest": "Bard Test of Wind",
+     "phrase": "wind",
+     "runes": [
+      "Wind Rune Caza"
+     ],
+     "items": [
+      {
+       "name": "Amulet of Woven Hair",
+       "src": "6-BZ",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Denon's Horn of Disaster",
+     "quest": "Bard Test of Brass",
+     "phrase": "brass",
+     "runes": [
+      "Wind Rune Fana"
+     ],
+     "items": [
+      {
+       "name": "Glowing Diamond",
+       "src": "7-SotS",
+       "key": true
+      },
+      {
+       "name": "Efreeti War Horn",
+       "src": "",
+       "key": false
+      }
+     ]
+    },
+    {
+     "reward": "Spear of Harmony",
+     "quest": "Bard Test of Harmony",
+     "phrase": "harmony",
+     "runes": [
+      "Wind Rune Heda"
+     ],
+     "items": [
+      {
+       "name": "Nebulous Diamond",
+       "src": "8-EoV",
+       "key": true
+      },
+      {
+       "name": "Efreeti War Spear",
+       "src": "",
+       "key": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "class": "Beastlord",
+   "giver": "Animist Kratho",
+   "tests": [
+    {
+     "reward": "Spiroc Beak Earcuff",
+     "quest": "Beastlord Test of Aviak",
+     "phrase": "aviak",
+     "runes": [
+      "Wind Rune Beza"
+     ],
+     "items": [
+      {
+       "name": "Spiroc Elder's Totem",
+       "src": "5-SL",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Azarack Skin Wristwraps",
+     "quest": "Beastlord Test of Azarack",
+     "phrase": "azarack",
+     "runes": [
+      "Wind Rune Heda"
+     ],
+     "items": [
+      {
+       "name": "Azarack Skin",
+       "src": "",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Windhowl",
+     "quest": "Beastlord Test of Claw",
+     "phrase": "claw",
+     "runes": [
+      "Wind Rune Izah"
+     ],
+     "items": [
+      {
+       "name": "Sphinx Claw",
+       "src": "7-SotS",
+       "key": true
+      },
+      {
+       "name": "Mithril Bands",
+       "src": "8-EoV",
+       "key": true
+      },
+      {
+       "name": "Brass Knuckles",
+       "src": "",
+       "key": false
+      }
+     ]
+    },
+    {
+     "reward": "Griffon-Hide Armguards",
+     "quest": "Beastlord Test of Harpy",
+     "phrase": "harpy",
+     "runes": [
+      "Wind Rune Kala"
+     ],
+     "items": [
+      {
+       "name": "Leather Cord",
+       "src": "3-Gorga",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Diaphonous Waistband",
+     "quest": "Beastlord Test of Wind",
+     "phrase": "wind",
+     "runes": [
+      "Wind Rune Geza"
+     ],
+     "items": [
+      {
+       "name": "Silken Wrap",
+       "src": "6-BZ",
+       "key": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "class": "Berserker",
+   "giver": "Stragen The Hewer",
+   "tests": [
+    {
+     "reward": "Skycleaver",
+     "quest": "Berserker Test of Sharpness",
+     "phrase": "sharpness",
+     "runes": [
+      "Wind Rune Jaka"
+     ],
+     "items": [
+      {
+       "name": "Djinni War Blade",
+       "src": "",
+       "key": true
+      },
+      {
+       "name": "Efreeti Standard",
+       "src": "",
+       "key": false
+      }
+     ]
+    },
+    {
+     "reward": "Molten Coil",
+     "quest": "Berserker Test of Will",
+     "phrase": "will",
+     "runes": [
+      "Wind Rune Ena"
+     ],
+     "items": [
+      {
+       "name": "Pulsating Ruby",
+       "src": "",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Sash of Ferocity",
+     "quest": "Berserker Test of Ferocity",
+     "phrase": "ferocity",
+     "runes": [
+      "Wind Rune Ozah"
+     ],
+     "items": [
+      {
+       "name": "High Quality Raiment",
+       "src": "",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Shroud of the Sky",
+     "quest": "Berserker Test of Burden",
+     "phrase": "burden",
+     "runes": [
+      "Wind Rune Azia"
+     ],
+     "items": [
+      {
+       "name": "Feathered Cape",
+       "src": "",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Blood-Drawn Runes",
+     "quest": "Berserker Test of Blood",
+     "phrase": "blood",
+     "runes": [
+      "Wind Rune Lena"
+     ],
+     "items": [
+      {
+       "name": "Azarack Blood",
+       "src": "",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Cudgel of the Fool",
+     "quest": "Berserker Test of Fools Errand",
+     "phrase": "fools errand",
+     "runes": [
+      "Wind Rune Dena"
+     ],
+     "items": [
+      {
+       "name": "Jester's Mask",
+       "src": "",
+       "key": true
+      },
+      {
+       "name": "Efreeti Great Staff",
+       "src": "8-EoV",
+       "key": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "class": "Cleric",
+   "giver": "Josin Faithbringer",
+   "tests": [
+    {
+     "reward": "Truewind Earring",
+     "quest": "Cleric Test of Courage",
+     "phrase": "courage",
+     "runes": [
+      "Wind Rune Lena"
+     ],
+     "items": [
+      {
+       "name": "Silver Hoop",
+       "src": "3-Gorga",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Aegis of the Wind",
+     "quest": "Cleric Test of Skill",
+     "phrase": "skill",
+     "runes": [
+      "Wind Rune Meda"
+     ],
+     "items": [
+      {
+       "name": "Small Shield",
+       "src": "4-KoS",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Pauldrons of Piety",
+     "quest": "Cleric Test of Protection",
+     "phrase": "protection",
+     "runes": [
+      "Wind Rune Caza"
+     ],
+     "items": [
+      {
+       "name": "Shiny Pauldrons",
+       "src": "5-SL",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Necklace of Resolution",
+     "quest": "Cleric Test of Resolution",
+     "phrase": "resolution",
+     "runes": [
+      "Wind Rune Neza"
+     ],
+     "items": [
+      {
+       "name": "Silvered Spiroc Necklace",
+       "src": "6-BZ",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Theurgist's Star",
+     "quest": "Cleric Test of Theurgy",
+     "phrase": "theurgy",
+     "runes": [
+      "Wind Rune Kala"
+     ],
+     "items": [
+      {
+       "name": "Djinni Aura",
+       "src": "7-SotS",
+       "key": true
+      },
+      {
+       "name": "Efreeti Mace",
+       "src": "",
+       "key": false
+      }
+     ]
+    },
+    {
+     "reward": "Baton of the Sky",
+     "quest": "Cleric Test of The Weak",
+     "phrase": "weak",
+     "runes": [
+      "Wind Rune Ena"
+     ],
+     "items": [
+      {
+       "name": "Mithril Bands",
+       "src": "8-EoV",
+       "key": true
+      },
+      {
+       "name": "Efreeti Standard",
+       "src": "",
+       "key": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "class": "Druid",
+   "giver": "Strandar Pinemist",
+   "tests": [
+    {
+     "reward": "Drake-Hide Mask",
+     "quest": "Druid Test of Wolf",
+     "phrase": "wolf",
+     "runes": [
+      "Wind Rune Meda"
+     ],
+     "items": [
+      {
+       "name": "Worn Leather Mask",
+       "src": "3-Gorga",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Nature Walker's Mantle",
+     "quest": "Druid Test of Bear",
+     "phrase": "bear",
+     "runes": [
+      "Wind Rune Kala"
+     ],
+     "items": [
+      {
+       "name": "Mantle of Woven Grass",
+       "src": "4-KoS",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Shillelagh",
+     "quest": "Druid Test of Tree",
+     "phrase": "tree",
+     "runes": [
+      "Wind Rune Azia"
+     ],
+     "items": [
+      {
+       "name": "Spiroc Battle Staff",
+       "src": "5-SL",
+       "key": true
+      },
+      {
+       "name": "Efreeti Statuette",
+       "src": "",
+       "key": false
+      }
+     ]
+    },
+    {
+     "reward": "Honeycomb Belt",
+     "quest": "Druid Test of The Bee",
+     "phrase": "bee",
+     "runes": [
+      "Wind Rune Dena"
+     ],
+     "items": [
+      {
+       "name": "Divine Honeycomb",
+       "src": "6-BZ",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Spiroc Banisher Focus",
+     "quest": "Druid Test of Eagle",
+     "phrase": "eagle",
+     "runes": [
+      "Wind Rune Ena"
+     ],
+     "items": [
+      {
+       "name": "Ethereal Ruby",
+       "src": "7-SotS",
+       "key": true
+      },
+      {
+       "name": "Spiroc Elder's Totem",
+       "src": "5-SL",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Espri",
+     "quest": "Druid Test of Nature",
+     "phrase": "nature",
+     "runes": [
+      "Wind Rune Izah"
+     ],
+     "items": [
+      {
+       "name": "Storm Sky Opal",
+       "src": "8-EoV",
+       "key": true
+      },
+      {
+       "name": "Efreeti Scimitar",
+       "src": "",
+       "key": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "class": "Enchanter",
+   "giver": "Enchanter Jolas",
+   "tests": [
+    {
+     "reward": "Sphinx Hair Cord",
+     "quest": "Enchanter Test of Illusion",
+     "phrase": "illusion",
+     "runes": [
+      "Wind Rune Meda"
+     ],
+     "items": [
+      {
+       "name": "Finely Woven Cloth Cord",
+       "src": "3-Gorga",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Wind Walker's Mantle",
+     "quest": "Enchanter Test of Metamorphism",
+     "phrase": "metamorphism",
+     "runes": [
+      "Wind Rune Ozah"
+     ],
+     "items": [
+      {
+       "name": "Light Cloth Mantle",
+       "src": "4-KoS",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Ivory Mask",
+     "quest": "Enchanter Test of Deception",
+     "phrase": "deception",
+     "runes": [
+      "Wind Rune Beza"
+     ],
+     "items": [
+      {
+       "name": "Silken Mask",
+       "src": "5-SL",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Earring of Displacement",
+     "quest": "Enchanter Test of Dislocation",
+     "phrase": "dislocation",
+     "runes": [
+      "Wind Rune Caza"
+     ],
+     "items": [
+      {
+       "name": "Adamantium Earring",
+       "src": "6-BZ",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Necklace of Whispering Winds",
+     "quest": "Enchanter Test of Memorization",
+     "phrase": "memorization",
+     "runes": [
+      "Wind Rune Fana"
+     ],
+     "items": [
+      {
+       "name": "Glowing Necklace",
+       "src": "7-SotS",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Rod of the Protecting Winds",
+     "quest": "Enchanter Test of Incapacitation",
+     "phrase": "incapacitation",
+     "runes": [
+      "Wind Rune Izah"
+     ],
+     "items": [
+      {
+       "name": "Large Sky Sapphire",
+       "src": "8-EoV",
+       "key": true
+      },
+      {
+       "name": "Efreeti Wind Staff",
+       "src": "",
+       "key": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "class": "Magician",
+   "giver": "Magus Frinon",
+   "tests": [
+    {
+     "reward": "Bracelet of Clarification",
+     "quest": "Magician Test of Clarification",
+     "phrase": "clarification",
+     "runes": [
+      "Wind Rune Lena"
+     ],
+     "items": [
+      {
+       "name": "Feathered Cape",
+       "src": "3-Gorga",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Mask of Empowerment",
+     "quest": "Magician Test of Empowerment",
+     "phrase": "empowerment",
+     "runes": [
+      "Wind Rune Neza"
+     ],
+     "items": [
+      {
+       "name": "Ceramic Mask",
+       "src": "4-KoS",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Gold White Pendant",
+     "quest": "Magician Test of Shielding",
+     "phrase": "shielding",
+     "runes": [
+      "Wind Rune Azia"
+     ],
+     "items": [
+      {
+       "name": "Golden Coffer",
+       "src": "5-SL",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Drake-Hide Amice",
+     "quest": "Magician Test of Summoning",
+     "phrase": "summoning",
+     "runes": [
+      "Wind Rune Dena"
+     ],
+     "items": [
+      {
+       "name": "Large Diamond",
+       "src": "6-BZ",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Duennan Shielding Ring",
+     "quest": "Magician Test of Interpretation",
+     "phrase": "interpretation",
+     "runes": [
+      "Wind Rune Ena"
+     ],
+     "items": [
+      {
+       "name": "Golden Efreeti Ring",
+       "src": "7-SotS",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Staff of The Magister",
+     "quest": "Magician Test of Gesticulation",
+     "phrase": "gesticulation",
+     "runes": [
+      "Wind Rune Jaka"
+     ],
+     "items": [
+      {
+       "name": "Hazy Opal",
+       "src": "8-EoV",
+       "key": true
+      },
+      {
+       "name": "Efreeti Magi Staff",
+       "src": "",
+       "key": false
+      }
+     ]
+    },
+    {
+     "reward": "Staff of Elemental Mastery: Air",
+     "quest": "Magician Test of Displacement",
+     "phrase": "displacement",
+     "runes": [
+      "Wind Rune Heda"
+     ],
+     "items": [
+      {
+       "name": "Crown of Elemental Mastery",
+       "src": "7-Trash",
+       "key": true
+      },
+      {
+       "name": "Large Opal",
+       "src": "8-EoV",
+       "key": true
+      },
+      {
+       "name": "Djinni Stave",
+       "src": "7-SotS",
+       "key": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "class": "Monk",
+   "giver": "Holwin",
+   "tests": [
+    {
+     "reward": "Back Straps of Mastery",
+     "quest": "Monk Test of Strength",
+     "phrase": "strength",
+     "runes": [
+      "Wind Rune Caza"
+     ],
+     "items": [
+      {
+       "name": "Silken Strands",
+       "src": "3-Gorga",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Ton Po's Eye Patch",
+     "quest": "Monk Test of Sight",
+     "phrase": "sight",
+     "runes": [
+      "Wind Rune Geza"
+     ],
+     "items": [
+      {
+       "name": "Cracked Leather Eyepatch",
+       "src": "4-KoS",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Sandals of Alacrity",
+     "quest": "Monk Test of Speed",
+     "phrase": "speed",
+     "runes": [
+      "Wind Rune Jaka"
+     ],
+     "items": [
+      {
+       "name": "Dove Slippers",
+       "src": "5-SL",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Ton Po's Shoulder Wraps",
+     "quest": "Monk Test of Tears",
+     "phrase": "tears",
+     "runes": [
+      "Wind Rune Beza"
+     ],
+     "items": [
+      {
+       "name": "Silken Wrap",
+       "src": "6-BZ",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Wu's Fist of Mastery",
+     "quest": "Monk Test of Fists",
+     "phrase": "fists",
+     "runes": [
+      "Wind Rune Neza"
+     ],
+     "items": [
+      {
+       "name": "Nebulous Sapphire",
+       "src": "7-SotS",
+       "key": true
+      },
+      {
+       "name": "Brass Knuckles",
+       "src": "",
+       "key": false
+      }
+     ]
+    },
+    {
+     "reward": "Golden Sash of Tranquility",
+     "quest": "Monk Test of Tranquility",
+     "phrase": "tranquility",
+     "runes": [
+      "Wind Rune Lena"
+     ],
+     "items": [
+      {
+       "name": "Tear of Quellious",
+       "src": "8-EoV",
+       "key": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "class": "Necromancer",
+   "giver": "Drakis Bloodcaster",
+   "tests": [
+    {
+     "reward": "Bloody Griffon-Hide Wrist Guard",
+     "quest": "Necromancer Test of Flight",
+     "phrase": "flight",
+     "runes": [
+      "Wind Rune Lena"
+     ],
+     "items": [
+      {
+       "name": "Griffon's Beak",
+       "src": "3-Gorga",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Cloak of Spiroc Feathers",
+     "quest": "Necromancer Test of Power",
+     "phrase": "power",
+     "runes": [
+      "Wind Rune Neza"
+     ],
+     "items": [
+      {
+       "name": "Black Silk Cape",
+       "src": "4-KoS",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Bloodsoaked Raiment",
+     "quest": "Necromancer Test of Mind",
+     "phrase": "mind",
+     "runes": [
+      "Wind Rune Ozah"
+     ],
+     "items": [
+      {
+       "name": "Fine Cloth Raiment",
+       "src": "5-SL",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Sphinx Heart Amulet",
+     "quest": "Necromancer Test of Heart",
+     "phrase": "heart",
+     "runes": [
+      "Wind Rune Azia"
+     ],
+     "items": [
+      {
+       "name": "Pulsating Ruby",
+       "src": "6-BZ",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Band of Wailing Winds",
+     "quest": "Necromancer Test of Finger",
+     "phrase": "finger",
+     "runes": [
+      "Wind Rune Caza"
+     ],
+     "items": [
+      {
+       "name": "Ring of Veeshan",
+       "src": "7-SotS",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Gorgon Head Staff",
+     "quest": "Necromancer Test of Hands",
+     "phrase": "hands",
+     "runes": [
+      "Wind Rune Fana"
+     ],
+     "items": [
+      {
+       "name": "Gorgon Head",
+       "src": "3-Gorga",
+       "key": true
+      },
+      {
+       "name": "Efreeti Great Staff",
+       "src": "8-EoV",
+       "key": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "class": "Paladin",
+   "giver": "Dason Goldblade",
+   "tests": [
+    {
+     "reward": "Girdle of Faith",
+     "quest": "Paladin Test of Spirit",
+     "phrase": "spirit",
+     "runes": [
+      "Wind Rune Lena"
+     ],
+     "items": [
+      {
+       "name": "Ivory Sky Diamond",
+       "src": "5-SL",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Aldryn, Blade of the Ocean",
+     "quest": "Paladin Test of Sacrifice",
+     "phrase": "sacrifice",
+     "runes": [
+      "Wind Rune Ozah"
+     ],
+     "items": [
+      {
+       "name": "Bixie Sword Blade",
+       "src": "6-BZ",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Thelvorn, Blade of Light",
+     "quest": "Paladin Test of Love",
+     "phrase": "love",
+     "runes": [
+      "Wind Rune Geza"
+     ],
+     "items": [
+      {
+       "name": "Golden Hilt",
+       "src": "7-Trash",
+       "key": true
+      },
+      {
+       "name": "Sphinx Claw",
+       "src": "7-SotS",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Truvinan",
+     "quest": "Paladin Test of Compassion",
+     "phrase": "compassion",
+     "runes": [
+      "Wind Rune Izah"
+     ],
+     "items": [
+      {
+       "name": "Large Sky Diamond",
+       "src": "8-EoV",
+       "key": true
+      },
+      {
+       "name": "Efreeti Zweihander",
+       "src": "",
+       "key": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "class": "Ranger",
+   "giver": "Ranger Spirit",
+   "tests": [
+    {
+     "reward": "Griffon Talon Necklace",
+     "quest": "Ranger Test of Body",
+     "phrase": "body",
+     "runes": [
+      "Wind Rune Meda"
+     ],
+     "items": [
+      {
+       "name": "Griffon Talon",
+       "src": "3-Gorga",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Dark Cloak of the Sky",
+     "quest": "Ranger Test of Defense",
+     "phrase": "defense",
+     "runes": [
+      "Wind Rune Neza"
+     ],
+     "items": [
+      {
+       "name": "Fine Velvet Cloak",
+       "src": "4-KoS",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Earthshaker's Mantle",
+     "quest": "Ranger Test of The Earth",
+     "phrase": "elemental earth",
+     "runes": [
+      "Wind Rune Kala"
+     ],
+     "items": [
+      {
+       "name": "Spiroc Earth Totem",
+       "src": "5-SL",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Thunderforged Earring",
+     "quest": "Ranger Test of Thunder",
+     "phrase": "elemental thunder",
+     "runes": [
+      "Wind Rune Azia"
+     ],
+     "items": [
+      {
+       "name": "White Gold Earring",
+       "src": "6-BZ",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Arydryidriyorn",
+     "quest": "Ranger Test of Blade",
+     "phrase": "blade",
+     "runes": [
+      "Wind Rune Ena"
+     ],
+     "items": [
+      {
+       "name": "Circlet of Brambles",
+       "src": "7-SotS",
+       "key": true
+      },
+      {
+       "name": "Efreeti Long Sword",
+       "src": "",
+       "key": false
+      }
+     ]
+    },
+    {
+     "reward": "Windstriker",
+     "quest": "Ranger Test of Ranged Attack",
+     "phrase": "ranged attack",
+     "runes": [
+      "Wind Rune Heda"
+     ],
+     "items": [
+      {
+       "name": "Shimmering Pearl",
+       "src": "8-EoV",
+       "key": true
+      },
+      {
+       "name": "Efreeti War Bow",
+       "src": "",
+       "key": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "class": "Rogue",
+   "giver": "Thalik Silenthand",
+   "tests": [
+    {
+     "reward": "Wispy Choker of Vigor",
+     "quest": "Rogue Test of Thievery",
+     "phrase": "thievery",
+     "runes": [
+      "Wind Rune Ozah"
+     ],
+     "items": [
+      {
+       "name": "Inlaid Choker",
+       "src": "3-Gorga",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Renard's Belt of Quickness",
+     "quest": "Rogue Test of Trickery",
+     "phrase": "trickery",
+     "runes": [
+      "Wind Rune Izah"
+     ],
+     "items": [
+      {
+       "name": "Sphinxian Circlet",
+       "src": "7-SotS",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Griffon Wing Spauldors",
+     "quest": "Rogue Test of Silence",
+     "phrase": "silence",
+     "runes": [
+      "Wind Rune Ena"
+     ],
+     "items": [
+      {
+       "name": "Spiroc Sky Totem",
+       "src": "5-SL",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Crystal Mask",
+     "quest": "Rogue Test of Cunning",
+     "phrase": "cunning",
+     "runes": [
+      "Wind Rune Dena"
+     ],
+     "items": [
+      {
+       "name": "Jester's Mask",
+       "src": "4-KoS",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Shimmering Bracer of Protection",
+     "quest": "Rogue Test of Stealth",
+     "phrase": "stealth",
+     "runes": [
+      "Wind Rune Geza"
+     ],
+     "items": [
+      {
+       "name": "Fine Wool Cloak",
+       "src": "6-BZ",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Thornstinger",
+     "quest": "Rogue Test of Deception",
+     "phrase": "deception",
+     "runes": [
+      "Wind Rune Jaka"
+     ],
+     "items": [
+      {
+       "name": "Bixie Stinger (Bixie God's Stinger)",
+       "src": "6-BZ",
+       "key": true
+      },
+      {
+       "name": "Bloodsky Sapphire",
+       "src": "8-EoV",
+       "key": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "class": "Shadow Knight",
+   "giver": "Sarkis Ebonblade",
+   "tests": [
+    {
+     "reward": "Amulet of the Sphinx Eye",
+     "quest": "Shadow Knight Test of Bash",
+     "phrase": "bash",
+     "runes": [
+      "Wind Rune Ozah"
+     ],
+     "items": [
+      {
+       "name": "Finely Crafted Amulet",
+       "src": "3-Gorga",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Crimson Ring of the Djinni",
+     "quest": "Shadow Knight Test of Smash",
+     "phrase": "smash",
+     "runes": [
+      "Wind Rune Beza"
+     ],
+     "items": [
+      {
+       "name": "Silvery Ring",
+       "src": "4-KoS",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Pegasus-Hide Belt",
+     "quest": "Shadow Knight Test of Slash",
+     "phrase": "slash",
+     "runes": [
+      "Wind Rune Dena"
+     ],
+     "items": [
+      {
+       "name": "Finely Woven Cloth Belt",
+       "src": "5-SL",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Blood Sky Face Plate",
+     "quest": "Shadow Knight Test of Disempowerment",
+     "phrase": "disempowerment",
+     "runes": [
+      "Wind Rune Fana"
+     ],
+     "items": [
+      {
+       "name": "Rusted Pauldrons",
+       "src": "6-BZ",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Obtenebrate Mithril Guard",
+     "quest": "Shadow Knight Test of Envenoming",
+     "phrase": "envenoming",
+     "runes": [
+      "Wind Rune Heda"
+     ],
+     "items": [
+      {
+       "name": "Efreeti War Shield",
+       "src": "",
+       "key": false
+      }
+     ]
+    },
+    {
+     "reward": "Pearlescent Pauldrons",
+     "quest": "Shadow Knight Raising of the Dead",
+     "phrase": "raising of the dead",
+     "runes": [
+      "Wind Rune Izah"
+     ],
+     "items": [
+      {
+       "name": "Sphinxian Ring",
+       "src": "7-SotS",
+       "key": true
+      },
+      {
+       "name": "Fae Pauldrons",
+       "src": "8-EoV",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Khyldorn the Blood Drinker",
+     "quest": "Shadow Knight Test of Necropotence",
+     "phrase": "necropotence",
+     "runes": [
+      "Wind Rune Kala"
+     ],
+     "items": [
+      {
+       "name": "Blood Sky Ruby",
+       "src": "8-EoV",
+       "key": true
+      },
+      {
+       "name": "Efreeti War Axe",
+       "src": "",
+       "key": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "class": "Shaman",
+   "giver": "Medicine Man Veetra",
+   "tests": [
+    {
+     "reward": "Amulet of the Fang",
+     "quest": "Shaman Test of Might",
+     "phrase": "might",
+     "runes": [
+      "Wind Rune Meda"
+     ],
+     "items": [
+      {
+       "name": "Leather Cord",
+       "src": "3-Gorga",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Bracelet of the Spirits",
+     "quest": "Shaman Test of Health",
+     "phrase": "health",
+     "runes": [
+      "Wind Rune Kala"
+     ],
+     "items": [
+      {
+       "name": "Ceremonial Belt",
+       "src": "5-SL",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Fairy-Hide Mantle",
+     "quest": "Shaman Test of Sight",
+     "phrase": "sight",
+     "runes": [
+      "Wind Rune Beza"
+     ],
+     "items": [
+      {
+       "name": "Light Damask Mantle",
+       "src": "5-SL",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Warhammer of the Wind",
+     "quest": "Shaman Test of Shrink",
+     "phrase": "shrink",
+     "runes": [
+      "Wind Rune Ena"
+     ],
+     "items": [
+      {
+       "name": "Corrosive Venom",
+       "src": "6-BZ",
+       "key": true
+      },
+      {
+       "name": "Efreeti War Club",
+       "src": "",
+       "key": false
+      }
+     ]
+    },
+    {
+     "reward": "Vermilion Sky Ring",
+     "quest": "Shaman Test of Snake",
+     "phrase": "snake",
+     "runes": [
+      "Wind Rune Heda"
+     ],
+     "items": [
+      {
+       "name": "Bixie Essence",
+       "src": "6",
+       "key": true
+      },
+      {
+       "name": "Spiritualist`s Ring",
+       "src": "7-SotS",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Garduk",
+     "quest": "Shaman Test of The Witch Doctor",
+     "phrase": "witch doctor",
+     "runes": [
+      "Wind Rune Geza"
+     ],
+     "items": [
+      {
+       "name": "Symbol of Veeshan",
+       "src": "8-EoV",
+       "key": true
+      },
+      {
+       "name": "Efreeti War Maul",
+       "src": "",
+       "key": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "class": "Warrior",
+   "giver": "Torgon Blademaster",
+   "tests": [
+    {
+     "reward": "Azure Ruby Ring",
+     "quest": "Warrior Test of Skill",
+     "phrase": "skill",
+     "runes": [
+      "Wind Rune Neza"
+     ],
+     "items": [
+      {
+       "name": "Azure Ring",
+       "src": "3-Gorga",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Runed Wind Amulet",
+     "quest": "Warrior Test of Strength",
+     "phrase": "strength",
+     "runes": [
+      "Wind Rune Azia"
+     ],
+     "items": [
+      {
+       "name": "Stone Amulet",
+       "src": "4-KoS",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Pauldrons of the Blue Sky",
+     "quest": "Warrior Test of Force",
+     "phrase": "force",
+     "runes": [
+      "Wind Rune Beza"
+     ],
+     "items": [
+      {
+       "name": "Spiroc Air Totem",
+       "src": "5-SL",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Belt of the Four Winds",
+     "quest": "Warrior Test of Think",
+     "phrase": "think",
+     "runes": [
+      "Wind Rune Fana"
+     ],
+     "items": [
+      {
+       "name": "Wind Tablet",
+       "src": "6-BZ",
+       "key": true
+      },
+      {
+       "name": "Efreeti Belt",
+       "src": "",
+       "key": false
+      }
+     ]
+    },
+    {
+     "reward": "Dagas",
+     "quest": "Warrior Test of Smash",
+     "phrase": "smash",
+     "runes": [
+      "Wind Rune Jaka"
+     ],
+     "items": [
+      {
+       "name": "Djinni War Blade",
+       "src": "7-SotS",
+       "key": true
+      },
+      {
+       "name": "Gem of Invigoration",
+       "src": "7-Trash",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Fangol",
+     "quest": "Warrior Test of Bash",
+     "phrase": "bash",
+     "runes": [
+      "Wind Rune Dena"
+     ],
+     "items": [
+      {
+       "name": "Ethereal Emerald",
+       "src": "8-EoV",
+       "key": true
+      },
+      {
+       "name": "Efreeti Battle Axe",
+       "src": "",
+       "key": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "class": "Wizard",
+   "giver": "Wizard Schrock",
+   "tests": [
+    {
+     "reward": "Augmentor's Mask",
+     "quest": "Wizard Test of Concentration",
+     "phrase": "concentration",
+     "runes": [
+      "Wind Rune Dena"
+     ],
+     "items": [
+      {
+       "name": "Grey Damask Cloak",
+       "src": "3-Gorga",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Al`Kabor's Cap of Binding",
+     "quest": "Wizard Test of Focus",
+     "phrase": "focus",
+     "runes": [
+      "Wind Rune Fana"
+     ],
+     "items": [
+      {
+       "name": "Woven Skull Cap",
+       "src": "4-KoS",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Raiment of Thunder",
+     "quest": "Wizard Test of Meditation",
+     "phrase": "meditation",
+     "runes": [
+      "Wind Rune Geza"
+     ],
+     "items": [
+      {
+       "name": "High Quality Raiment",
+       "src": "5-SL",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Solidate Mithril Ring",
+     "quest": "Wizard Test of Conception",
+     "phrase": "conception",
+     "runes": [
+      "Wind Rune Izah"
+     ],
+     "items": [
+      {
+       "name": "Box of Winds",
+       "src": "6-BZ",
+       "key": true
+      },
+      {
+       "name": "Efreeti Statuette",
+       "src": "",
+       "key": false
+      }
+     ]
+    },
+    {
+     "reward": "Amulet of the Void",
+     "quest": "Wizard Test of Visualization",
+     "phrase": "visualization",
+     "runes": [
+      "Wind Rune Jaka"
+     ],
+     "items": [
+      {
+       "name": "Amethyst Amulet",
+       "src": "7-SotS",
+       "key": true
+      }
+     ]
+    },
+    {
+     "reward": "Nargon's Staff",
+     "quest": "Wizard Test of Preparation",
+     "phrase": "preparation",
+     "runes": [
+      "Wind Rune Caza"
+     ],
+     "items": [
+      {
+       "name": "Large Sky Lapis",
+       "src": "8-EoV",
+       "key": true
+      },
+      {
+       "name": "Efreeti War Staff",
+       "src": "",
+       "key": false
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

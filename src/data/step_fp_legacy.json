@@ -1,0 +1,17 @@
+{
+"q:mnk_shackles:8:13": "talk|Make a second Stupendous Tome - the same six scrolls, three Droga keys, Coarse Iron Needle and pottery-wheel combine as Greenmist #7 (each quest uses one up)",
+"q:mnk_shackles:8:20": "collect|Stupendous Tome||",
+"q:mnk_shackles:8:21": "collect|Crusader's Coffin||",
+"q:mnk_shackles:8:22": "turnin||Crusader Vragor|",
+"q:mnk_shackles:8:23": "collect|Thule Touched Bones||",
+"q:mnk_shackles:8:24": "turnin||a fallen monk|Faintly Glowing Fist",
+"q:mnk_shackles:8:25": "collect|Faintly Glowing Fist||",
+"q:mnk_shackles:8:26": "collect|Satchel of Cazic-Thule||",
+"q:mnk_shackles:8:27": "turnin||Cazic Thule|Whistling Fists",
+"q:bst_claw:6:3": "collect|Broken Seal||",
+"q:bst_claw:6:4": "collect|Heady Kiola||",
+"q:bst_claw:6:5": "collect|Seal of Choatl||",
+"q:bst_claw:6:6": "turnin||Lativ|Sacred Figurine",
+"q:bst_claw:6:7": "talk||Prime Patriarch Vuzx|",
+"q:bst_claw:6:8": "turnin||Elder Patriarch Ixthal|Claw of the Spiritual Elder"
+}

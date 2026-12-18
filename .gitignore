@@ -1,0 +1,6 @@
+/target
+# personal artwork (Firiona Vie art belongs to Daybreak) - never in the public repository
+/assets_private
+# caches made by the tools
+/tools/*_cache.json
+/tools/__pycache__

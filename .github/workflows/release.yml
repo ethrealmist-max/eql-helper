@@ -1,0 +1,44 @@
+# Builds the Windows .exe and publishes a GitHub Release whenever a version tag (v1.2.3) is pushed.
+# The app's own update check reads these releases.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Windows cross-compiler
+        run: sudo apt-get update && sudo apt-get install -y mingw-w64
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check the version matches the tag
+        run: |
+          v=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          test "v$v" = "${GITHUB_REF_NAME}" || { echo "Cargo.toml says $v but the tag is ${GITHUB_REF_NAME}"; exit 1; }
+
+      - name: Tests
+        run: cargo test --release
+
+      - name: Build
+        run: |
+          cargo build --release --target x86_64-pc-windows-gnu
+          cp target/x86_64-pc-windows-gnu/release/eql_quest_finder.exe EQL-Helper.exe
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: EQL-Helper.exe
+          body_path: RELEASE_NOTES.md
