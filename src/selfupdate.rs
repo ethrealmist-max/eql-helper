@@ -281,3 +281,18 @@ mod tests {
         assert!(parse_release(r#"{"message":"Not Found"}"#).is_err());
     }
 }
+
+#[cfg(test)]
+mod live {
+    #[test]
+    #[ignore]
+    fn live_release() {
+        let r = super::check().unwrap();
+        println!("{} {:?} {} bytes {}", r.tag, r.version, r.size, r.exe_url);
+        let resp = super::agent().get(&r.exe_url).set("Accept", "application/octet-stream").call().unwrap();
+        let mut b = Vec::new();
+        std::io::Read::read_to_end(&mut resp.into_reader(), &mut b).unwrap();
+        println!("downloaded {} bytes, MZ={}", b.len(), b.starts_with(b"MZ"));
+        assert_eq!(b.len() as u64, r.size);
+    }
+}
