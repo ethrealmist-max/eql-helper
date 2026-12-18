@@ -20,7 +20,7 @@ New versions: the app checks GitHub for updates and offers to install them (Sett
 ## What's in it
 
 - **Quests** - Iksar class quests, the Di'Zok rings, every Epic 1.0 and Nektropos Castle, step by step
-  from the EQL wiki, with /way buttons, what's needed in your zone, a trip planner and Plane of Sky.
+  from the EQL wiki (as well as other sources), with /way buttons, what's needed in your zone, a trip planner and Plane of Sky.
 - **Items** - your quest items (from `/outputfile inventory`), spare quest items, loot history, drop rates
   from your own kills.
 - **Character** - experience per loadout, gear loadouts, a gear optimizer, buffs & spell stacking,
