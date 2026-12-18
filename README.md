@@ -15,7 +15,8 @@ and public websites (mainly the [EQL wiki](https://eqlwiki.com)).
    **More info**, then **Run anyway**.
 4. Follow the setup checklist: point it at your EverQuest Legends folder and turn on `/log on` in game.
 
-New versions: the app checks GitHub for updates and offers to install them (Settings > Data & updates).
+New versions: the app checks GitHub for updates and tells you when one is out. Nothing is installed until you
+click Update now (Settings > Data & updates).
 
 ## What's in it
 

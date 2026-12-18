@@ -1,5 +1,5 @@
 //! Updates from GitHub Releases: the app asks GitHub for the newest release now and then, and if it's
-//! newer than this build it offers to update. Updating downloads the new .exe, swaps it in for this
+//! newer than this build it tells you. Nothing is downloaded or changed until you click Update now. Updating downloads the new .exe, swaps it in for this
 //! one (Windows lets a running .exe be renamed) and restarts. Settings and data live next to the exe,
 //! so they carry over. Nothing here touches the game.
 
@@ -201,17 +201,7 @@ impl App {
                 self.settings.update_check = on;
                 self.save_settings();
             }
-            ui.add_enabled_ui(self.settings.update_check, |ui| {
-                let mut auto = self.settings.update_auto;
-                if ui
-                    .checkbox(&mut auto, "Install them by myself")
-                    .on_hover_text("New versions download and go in place on their own. Found right after you open the app: it restarts into the new version straight away. Found later: it's used the next time you open the app, so nothing interrupts you while you play.")
-                    .changed()
-                {
-                    self.settings.update_auto = auto;
-                    self.save_settings();
-                }
-            });
+            ui.label(RichText::new("New versions are never installed without you: the app only tells you, and nothing changes until you click Update now.").small().color(pal.weak));
             match self.upd_stage.clone() {
                 Stage::Checking => {
                     ui.horizontal(|ui| {

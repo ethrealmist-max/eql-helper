@@ -177,12 +177,7 @@ impl App {
                         let tag = rel.tag.clone();
                         self.upd_release = Some(rel);
                         self.upd_stage = selfupdate::Stage::Idle;
-                        if newer && self.settings.update_auto {
-                            // fetch and put it in place by itself
-                            self.upd_auto = true;
-                            let ctx = self.egui_ctx.clone();
-                            self.update_install(&ctx);
-                        } else if newer && first {
+                        if newer && first {
                             self.toast(ToastKind::Info, "⬆", format!("EQL Helper {tag} is out"), vec!["Settings > Data & updates to see what's new and update".into()]);
                         }
                     }
@@ -196,14 +191,8 @@ impl App {
                         Ok(()) => selfupdate::Stage::Ready,
                         Err(e) => selfupdate::Stage::Failed(e),
                     };
-                    if self.upd_stage == selfupdate::Stage::Ready && self.upd_auto {
-                        // just opened the app: switch to the new version straight away; otherwise it's
-                        // used the next time the app starts (nothing interrupts you mid-play)
-                        if self.started.elapsed() < Duration::from_secs(90) && selfupdate::restart().is_ok() {
-                            self.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                        } else {
-                            self.toast(ToastKind::Info, "⬆", format!("EQL Helper {tag} is installed"), vec!["It starts the next time you open the app - or click ⬆ Restart to update".into()]);
-                        }
+                    if self.upd_stage == selfupdate::Stage::Ready {
+                        self.toast(ToastKind::Info, "⬆", format!("EQL Helper {tag} is ready"), vec!["Click ⬆ Restart to update, or it starts the next time you open the app".into()]);
                     }
                 }
                 Ev::CharLine(line) => {
