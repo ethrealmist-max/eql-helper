@@ -76,6 +76,7 @@ fn value_at(text: &str, low: bool) -> i32 {
     if text.trim_start().to_lowercase().starts_with("decrease") { -v.abs() } else { v }
 }
 
+#[cfg(test)]
 fn value(text: &str) -> i32 {
     value_at(text, false)
 }

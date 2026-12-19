@@ -1730,9 +1730,10 @@
      "steps": [
       {
        "kind": "talk",
-       "text": "Qeynos Aqueducts smuggler area (+380, -210): Malka Rale spawns at 10 PM game time (her placeholder \"a courier\" leaves at 8 PM). Say \"I can help\"",
+       "text": "Qeynos Aqueducts smuggler area (+365, -204): Malka Rale spawns at night in place of \"a courier\". Say \"I can help\" - she gives you Stanos' Pouch",
        "npc": "Malka Rale",
-       "zone": "Qeynos Aqueducts"
+       "zone": "Qeynos Aqueducts",
+       "note": "EQL wiki: she spawns at night in place of \"a courier\". P99 guide: the courier leaves at 8 PM and she appears at 10 PM game time"
       },
       {
        "kind": "collect",
@@ -1775,7 +1776,7 @@
        "item": "Stained Parchment Top",
        "count": 1,
        "zone": "North Kaladim",
-       "note": "Founy Jestands in North Kaladim",
+       "note": "Founy Jestands, by the pottery wheel across from the North Kaladim bank (~+532, +317). He's gone from 8 AM to 10 AM game time every day, and doesn't always carry it",
        "way": [
         "Founy Jestands",
         "532, 317",
@@ -1806,7 +1807,7 @@
        "item": "Stained Parchment Bottom",
        "count": 1,
        "zone": "Neriak Third Gate",
-       "note": "Tani N`Mar in Neriak Third Gate",
+       "note": "Tani N`Mar, the rogue guildmaster in Neriak Third Gate (~+666, -1312). Gone from 7 PM to 8 PM game time every day, and doesn't always carry it. If caught, they attack - run to the zone line",
        "way": [
         "Tani N`Mar",
         "666, -1312",
@@ -5655,7 +5656,7 @@
        "text": "Find Malka Rale in the Qeynos Aqueducts smuggler area (+380, -210) at night and say \"I can help\" - she gives you Stanos' Pouch",
        "npc": "Malka Rale",
        "zone": "Qeynos Aqueducts",
-       "note": "EQL wiki: she spawns at 8 PM game time. P99 guide: her placeholder \"a courier\" leaves at 8 PM and she appears at 10 PM"
+       "note": "EQL wiki: she spawns at night in place of \"a courier\". P99 guide: the courier leaves at 8 PM and she appears at 10 PM game time"
       },
       {
        "kind": "collect",
@@ -5688,7 +5689,7 @@
        "item": "Stained Parchment Top",
        "count": 1,
        "zone": "North Kaladim",
-       "note": "Founy Jestands at the North Kaladim bank (~+520, +307). He does not always carry it; if he is not up, he respawns at 10 AM game time",
+       "note": "Founy Jestands, by the pottery wheel across from the North Kaladim bank (~+532, +317). He's gone from 8 AM to 10 AM game time every day, and doesn't always carry it",
        "way": [
         "Founy Jestands",
         "532, 317",
@@ -5708,7 +5709,7 @@
        "item": "Stained Parchment Bottom",
        "count": 1,
        "zone": "Neriak Third Gate",
-       "note": "Tani N`Mar in the Hall of the Ebon Mask (~+650, -1300). Leaves at 7 PM and is back at 8 PM game time; doesn't always carry it. If caught, they attack - run to the zone line",
+       "note": "Tani N`Mar, the rogue guildmaster in Neriak Third Gate (~+666, -1312). Gone from 7 PM to 8 PM game time every day, and doesn't always carry it. If caught, they attack - run to the zone line",
        "way": [
         "Tani N`Mar",
         "666, -1312",

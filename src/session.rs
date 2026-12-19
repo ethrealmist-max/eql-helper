@@ -224,8 +224,6 @@ impl App {
             return;
         };
         let live = now - cur.end < GAP;
-        // damage you did this session, from the fight tracker
-        let dmg: u64 = self.combat.history.iter().filter(|f| f.start >= cur.start && f.start <= cur.end + 60).map(|f| f.dealt.get(combat::ME).map(|w| w.dmg).unwrap_or(0)).sum();
         egui::ScrollArea::vertical().id_salt("session").auto_shrink([false, false]).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(if live { "⏱ This session" } else { "⏱ Last session" }).size(20.0).strong().color(pal.accent));
@@ -259,7 +257,6 @@ impl App {
                 tiles.push(("🌀 AA points", format!("{}", cur.aa), String::new(), pal.teal));
                 tiles.push(("💀 Kills", format!("{}", cur.kills), rate(cur.kills as f64, ""), pal.warn));
                 tiles.push(("☠ Deaths", format!("{}", cur.deaths), String::new(), if cur.deaths > 0 { pal.warn } else { pal.weak }));
-                tiles.push(("⚔ Damage", combat::num(dmg), cur.per_hour(dmg as f64).map(|h| format!("{}/h", combat::num(h as u64))).unwrap_or_default(), pal.orange));
                 tiles.push(("🎒 Items looted", format!("{}", cur.items), String::new(), pal.item));
             }
             let per_row = ((ui.available_width() / 170.0).floor() as usize).clamp(2, 9);

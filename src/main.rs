@@ -936,6 +936,15 @@ impl App {
                 }
             }
         }
+        // suggested timers renamed in an update keep your settings
+        for (old, new) in gameclock::RENAMED_ALARMS {
+            for a in settings.alarms.iter_mut().filter(|a| a.label == *old) {
+                a.label = new.to_string();
+            }
+            if settings.alarms_offered.remove(*old) {
+                settings.alarms_offered.insert(new.to_string());
+            }
+        }
         // new suggested game-time timers from an update: add them (off) once
         for a in gameclock::default_alarms() {
             if settings.alarms_offered.insert(a.label.clone()) && !settings.alarms.iter().any(|b| b.label == a.label) {

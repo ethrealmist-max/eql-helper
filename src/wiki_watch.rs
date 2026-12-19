@@ -6,7 +6,7 @@ use eql_quest_finder::Fetch;
 use std::collections::HashSet;
 
 /// When the built-in quest data was made (unix secs) - the first check looks back to here.
-pub const BUILT_AT: i64 = 1797633764; // built-in data made (unix seconds)
+pub const BUILT_AT: i64 = 1797652169; // built-in data made (unix seconds)
 
 const API: &str = "https://eqlwiki.com/api.php?";
 const EVERY: Duration = Duration::from_secs(20 * 60);

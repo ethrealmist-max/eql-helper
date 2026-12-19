@@ -177,11 +177,21 @@ pub fn default_alarms() -> Vec<Alarm> {
         a("Mystic Dovan spawns (after 9pm; Captain Nedar by day) - Swamp of No Hope (Shaman Skulls)", 21),
         a("Night (8pm-6am): dread wolves up - Kithicor Forest (Magician epic, page 1)", 20),
         a("Night: Dance of the Fireflies for the Firefly Globe - Karnor's Castle (Ranger / Druid epic)", 20),
-        a("Night: dark elves at the cabin ruins for General V'ghera - Kithicor Forest (Rogue epic)", 20),
+        a("Night: dark elves at the cabin ruins for General V'ghera - Kithicor Forest (Rogue epic / Guise of the Coercer)", 20),
         a("Malka Rale appears (8-10pm) - Qeynos Aqueducts (Guise of the Coercer / Rogue epic)", 20),
         a("Night: Vilnius the Small replaces the brigand - Western Plains of Karana (Rogue epic)", 20),
+        a("Founy Jestands is back (gone 8-10 AM) - North Kaladim, Stained Parchment Top (Rogue epic / Guise of the Coercer)", 10),
+        a("Tani N`Mar is back (gone 7-8 PM) - Neriak Third Gate, Stained Parchment Bottom (Rogue epic / Guise of the Coercer)", 20),
+        a("Daytime (6 AM-6 PM): living Lord Grimrot - Southern Karana (Torrid Corruptor)", 6),
     ]
 }
+
+/// Suggested timers that were renamed in an update: old name -> new name (your on/off and warning
+/// time are kept).
+pub const RENAMED_ALARMS: &[(&str, &str)] = &[(
+    "Night: dark elves at the cabin ruins for General V'ghera - Kithicor Forest (Rogue epic)",
+    "Night: dark elves at the cabin ruins for General V'ghera - Kithicor Forest (Rogue epic / Guise of the Coercer)",
+)];
 
 #[cfg(test)]
 mod tests {
