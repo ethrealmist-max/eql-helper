@@ -2,6 +2,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod ovwin;
+mod wikislots;
 pub(crate) use icons::IconTip;
 mod exalts;
 mod errlog;

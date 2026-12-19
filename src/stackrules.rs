@@ -63,17 +63,22 @@ type Slot = (i32, i32, i32, i32, i32);
 pub struct View {
     pub sp: Sp,
     slots: [Slot; EFFECT_COUNT],
+    /// the slots come from the EQL wiki (else from the game files)
+    pub wiki: bool,
 }
 
 impl View {
     fn new(sp: Sp) -> View {
+        Self::from_sp(sp, false)
+    }
+    pub fn from_sp(sp: Sp, wiki: bool) -> View {
         let mut slots = [(SE_BLANK, 0, 0, 100, 0); EFFECT_COUNT];
         for e in &sp.e {
             if e.0 >= 0 && (e.0 as usize) < EFFECT_COUNT {
                 slots[e.0 as usize] = (e.1, e.2, e.3, e.4, e.5);
             }
         }
-        View { sp, slots }
+        View { sp, slots, wiki }
     }
     fn det(&self) -> bool {
         self.sp.g == 0
@@ -199,6 +204,20 @@ pub fn rank_check(worn: &str, cast: &str) -> Option<Why> {
 
 /// sp1 = the spell that's on (worn), sp2 = the one being cast.
 pub fn check(sp1: &View, sp2: &View, l1: i32, l2: i32) -> Why {
+    let mut w = check_inner(sp1, sp2, l1, l2);
+    w.reason = format!(
+        "{} - {}",
+        w.reason,
+        match (sp1.wiki, sp2.wiki) {
+            (true, true) => "slots from the EQL wiki",
+            (false, false) => "from the game's spell file",
+            _ => "slots from the game's spell file and the EQL wiki",
+        }
+    );
+    w
+}
+
+fn check_inner(sp1: &View, sp2: &View, l1: i32, l2: i32) -> Why {
     use Verdict::*;
     if sp1.sp.id == sp2.sp.id {
         if !sp1.stackable_dot() && !sp1.has(SE_MANABURN) {
@@ -373,7 +392,25 @@ impl Db {
         self.by_name.get(&k).map(|i| self.list[*i].sp.n.to_lowercase() == k).unwrap_or(false)
     }
 
+    /// A spell by name: from the game's spell file, or - for spells that aren't in it - built from the
+    /// slots the EQL wiki lists. (Checked against 622 "would not take hold" lines in a real log: the
+    /// game file's slots predicted 540 of 547, the wiki's slot numbers fewer - the wiki leaves out
+    /// filler and stacking-blocker slots and sometimes numbers them differently.)
     pub fn find(&self, name: &str) -> Option<&View> {
+        let k = name.trim().trim_end_matches('.').to_lowercase();
+        if let Some(g) = self.by_name.get(&k).or_else(|| self.by_name.get(&base_key(&k))).map(|i| &self.list[*i]) {
+            return Some(g);
+        }
+        crate::wikislots::view(&k, None).or_else(|| crate::wikislots::view(&base_key(&k), None))
+    }
+
+    /// Spell number `i` of the list, with the wiki's slots when the wiki has them.
+    pub fn best(&self, i: usize) -> &View {
+        &self.list[i]
+    }
+
+    /// The game-file version only (for things the wiki doesn't list, like class levels).
+    pub fn find_game(&self, name: &str) -> Option<&View> {
         let k = name.trim().trim_end_matches('.').to_lowercase();
         self.by_name.get(&k).or_else(|| self.by_name.get(&base_key(&k))).map(|i| &self.list[*i])
     }

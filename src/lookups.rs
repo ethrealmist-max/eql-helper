@@ -85,6 +85,8 @@ pub enum Job {
     Hint(String, String),
     /// item pages, up to 40 in one request
     Stats(Vec<String>),
+    /// spell slots for spells the game's spell file doesn't have, up to 40 pages in one request
+    Slots(Vec<String>),
 }
 
 pub enum Done {
@@ -93,6 +95,7 @@ pub enum Done {
     SpellData(Result<usize, String>),
     Hint(String, Hint),
     Stats(Vec<(String, optimizer::ItemStats)>),
+    Slots(Vec<(String, Vec<(u8, String)>)>),
 }
 
 fn path() -> PathBuf {
@@ -124,7 +127,7 @@ impl Lookups {
             Job::Spell(n, _) => self.spells.contains_key(&n.to_lowercase()),
             Job::SpellData => false,
             Job::Hint(k, _) => self.hints.contains_key(k),
-            Job::Stats(_) => false,
+            Job::Stats(_) | Job::Slots(_) => false,
         };
         if !known && !self.queue.contains(&j) {
             self.queue.push_back(j);
@@ -369,6 +372,14 @@ fn run(job: Job) -> Done {
                 .collect();
             Done::Stats(out)
         }
+        Job::Slots(names) => {
+            let pages = wiki_pages(&http, &names);
+            // a spell with no page (or no slots) is remembered as empty, so it isn't asked for again
+            Done::Slots(names.into_iter().map(|n| {
+                let rows = pages.get(&n.to_lowercase()).map(|w| crate::wikislots::parse_page(w)).unwrap_or_default();
+                (n, rows)
+            }).collect())
+        }
         Job::Hint(key, name) => {
             let w = wiki_wikitext(&http, &name);
             let mut h = match (&w, key.starts_with("npc:")) {
@@ -427,6 +438,19 @@ impl App {
                     self.lookups.want(Job::Spell(b, id));
                 }
             }
+            // spells in your stacking log that the game's spell file doesn't have: their slots from the wiki
+            let mut missing: Vec<String> = Vec::new();
+            for e in self.stacking.events.iter().rev().take(400) {
+                for n in [&e.mine, &e.other] {
+                    let n = n.trim().trim_end_matches('.').to_string();
+                    if !n.is_empty() && d.find_game(&n).is_none() && !crate::wikislots::known(&n) && !missing.iter().any(|m| m.eq_ignore_ascii_case(&n)) {
+                        missing.push(n);
+                    }
+                }
+            }
+            for c in missing.chunks(40) {
+                self.lookups.want(Job::Slots(c.to_vec()));
+            }
             if history::now_secs() - self.lookups.spelldata_checked > 7 * 86400 {
                 self.lookups.want(Job::SpellData);
             }
@@ -467,6 +491,14 @@ impl App {
             }
             Done::Hint(k, h) => {
                 self.lookups.hints.insert(k, h);
+            }
+            Done::Slots(v) => {
+                let n = v.iter().filter(|x| !x.1.is_empty()).count();
+                crate::wikislots::remember(v);
+                if n > 0 {
+                    self.stacking.rev += 1;
+                    self.feed_dim(&format!("Spell slots for {n} more spell(s) read from the EQL wiki (stacking checks)"));
+                }
             }
             Done::SpellData(r) => {
                 self.lookups.spelldata_checked = history::now_secs();

@@ -401,7 +401,7 @@ impl App {
             }
             let Some(sel) = self.stack_ui.check_sel else { return };
             if self.stack_ui.check_res.as_ref().map(|r| r.0 != sel || r.1 != self.stacking.rev).unwrap_or(true) {
-                let me = &d.list[sel];
+                let me = d.best(sel);
                 let mut res: [Vec<(usize, String, u32)>; 3] = [vec![], vec![], vec![]];
                 for (i, x) in d.list.iter().enumerate() {
                     // other player buffs/debuffs of the same kind that last
@@ -412,7 +412,7 @@ impl App {
                     let a = match self.stacking.seen(&x.sp.n, &me.sp.n) {
                         Some((v, n)) => (v, "seen in your log".to_string(), n),
                         None => {
-                            let w = stackrules::check(x, me, 55, 55);
+                            let w = stackrules::check(d.best(i), me, 55, 55);
                             (w.verdict, w.reason, 0)
                         }
                     };
@@ -424,7 +424,7 @@ impl App {
                     let b = match self.stacking.seen(&me.sp.n, &x.sp.n) {
                         Some((v, n)) => (v, "seen in your log".to_string(), n),
                         None => {
-                            let w = stackrules::check(me, x, 55, 55);
+                            let w = stackrules::check(me, d.best(i), 55, 55);
                             (w.verdict, w.reason, 0)
                         }
                     };
@@ -449,8 +449,20 @@ impl App {
                     ui.label(RichText::new([me.sp.c.as_str(), me.sp.k.as_str()].iter().filter(|x| !x.is_empty()).cloned().collect::<Vec<_>>().join(" · ")).small().color(pal.weak));
                 }
                 let effects: Vec<String> = me.sp.e.iter().filter(|e| e.1 != 254 && !e.6.is_empty()).map(|e| format!("{}: {}", e.0 + 1, e.6)).collect();
-                ui.label(RichText::new(format!("slots - {}", effects.join(" · "))).small().color(pal.weak));
+                ui.label(RichText::new(format!("slots (game file) - {}", effects.join(" · "))).small().color(pal.weak));
             });
+            if let Some(rows) = crate::wikislots::rows(&me.sp.n) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("slots (EQL wiki) -").small().color(pal.weak));
+                    ui.label(RichText::new(rows.iter().map(|(n, t)| format!("{n}: {t}")).collect::<Vec<_>>().join(" · ")).small().color(pal.teal));
+                    crate::sources::link_to(ui, RichText::new("📖").small(), format!("https://eqlwiki.com/{}", me.sp.n.replace(' ', "_")));
+                });
+            }
+            ui.label(
+                RichText::new("How stacking works: two buffs only clash where the same slot number holds the same kind of effect - then the stronger one wins (a new one at least as strong replaces the old, a weaker one won't take hold). Some buffs also carry a written rule (\"Stacking: Block new spell if slot 3 is ...\"). Songs don't clash with spells. (Still being researched for EQL - what your log shows always wins over these predictions.)")
+                    .small()
+                    .color(pal.weak),
+            );
             let Some((_, _, res)) = &self.stack_ui.check_res else { return };
             for (k, (title, col)) in [("⛔ Won't land while one of these is on", pal.warn), ("♻ Replaces these", pal.good), ("↩ Gets replaced by these", pal.amber)].iter().enumerate() {
                 ui.horizontal_wrapped(|ui| {
@@ -823,10 +835,10 @@ pub fn plan(
     for song in [false, true] {
         let mut chosen: Vec<(usize, String, bool)> = Vec::new();
         for (i, from, _, is_used, _) in cands.iter().filter(|c| (d.list[c.0].sp.bard != 0) == song) {
-            let me = &d.list[*i];
+            let me = d.best(*i);
             let mut clash: Vec<(usize, stackrules::Why, stackrules::Why)> = Vec::new();
             for (k, (j, _, _)) in chosen.iter().enumerate() {
-                let x = &d.list[*j];
+                let x = d.best(*j);
                 // what your log has shown wins over the rules' prediction
                 let a = match seen(&x.sp.n, &me.sp.n) {
                     Some(v) => stackrules::Why { verdict: v, reason: "seen in your log".into() },
@@ -1038,7 +1050,7 @@ mod plan_tests {
             for a in &all {
                 for b in &all {
                     if a.i != b.i {
-                        assert_eq!(stackrules::check(&d.list[a.i], &d.list[b.i], lvl, lvl).verdict, stackrules::Verdict::Stacks, "{} vs {}", d.list[a.i].sp.n, d.list[b.i].sp.n);
+                        assert_eq!(stackrules::check(d.best(a.i), d.best(b.i), lvl, lvl).verdict, stackrules::Verdict::Stacks, "{} vs {}", d.list[a.i].sp.n, d.list[b.i].sp.n);
                     }
                 }
             }
@@ -1068,13 +1080,16 @@ mod agree {
                         *miss.entry(format!("{} blocked by {} -> rules say {:?}", e.mine, e.other, v)).or_insert(0) += 1;
                     }
                 }
-                _ => unknown += 1,
+                (w, c) => {
+                    unknown += 1;
+                    *miss.entry(format!("UNKNOWN: {}{} / {}{}", e.other, if w.is_none() { "?" } else { "" }, e.mine, if c.is_none() { "?" } else { "" })).or_insert(0) += 1;
+                }
             }
         }
         println!("blocked in log: {} | both spells known {known} | rules agree {agree} | spells not in data {unknown}", known + unknown);
         let mut v: Vec<_> = miss.into_iter().collect();
         v.sort_by(|a, b| b.1.cmp(&a.1));
-        for x in v.iter().take(15) {
+        for x in v.iter().take(40) {
             println!("  {x:?}");
         }
     }

@@ -222,9 +222,18 @@ impl Fight {
 pub const ME: &str = "You";
 
 /// A fight summary to paste: one line for /gsay, or a small table for Discord. Top 6 by damage.
-pub fn share_text(f: &Fight, me: &str, discord: bool) -> String {
+pub fn share_text(f: &Fight, me: &str, discord: bool, owners: &BTreeMap<String, String>) -> String {
     let total = f.total().max(1);
-    let mut rows: Vec<(String, u64)> = f.dealt.iter().map(|(k, w)| (if k == ME && !me.is_empty() { me.to_string() } else { k.clone() }, w.dmg)).filter(|r| r.1 > 0).collect();
+    let label = |k: &String| -> String {
+        if k == ME && !me.is_empty() {
+            return me.to_string();
+        }
+        match owners.get(&k.to_lowercase()).cloned().or_else(|| pet_owner(k).map(|s| s.to_string())) {
+            Some(o) => format!("{k} ({o}'s pet)"),
+            None => k.clone(),
+        }
+    };
+    let mut rows: Vec<(String, u64)> = f.dealt.iter().map(|(k, w)| (label(k), w.dmg)).filter(|r| r.1 > 0).collect();
     rows.sort_by(|a, b| b.1.cmp(&a.1));
     let secs = f.secs().max(1);
     let head = format!("{} in {}s - {} dmg, {:.0} DPS{}", f.enemy, secs, num(total), total as f64 / secs as f64, if f.died { " (died)" } else { "" });
@@ -239,6 +248,14 @@ pub fn share_text(f: &Fight, me: &str, discord: bool) -> String {
         let parts: Vec<String> = rows.iter().take(6).map(|(n, d)| format!("{n} {} ({:.0}%)", num(*d), *d as f64 * 100.0 / total as f64)).collect();
         format!("/gsay {head}: {}", parts.join(", "))
     }
+}
+
+/// "Innoruuk`s Chosen says, 'My leader is Technicz.'" -> ("Innoruuk`s Chosen", "Technicz")
+pub fn leader_line(body: &str) -> Option<(String, String)> {
+    let (pet, rest) = body.split_once(" says, '")?;
+    let owner = rest.strip_prefix("My leader is ")?.trim_end_matches('\'').trim_end_matches('.').trim();
+    let pet = pet.trim();
+    (!pet.is_empty() && !owner.is_empty() && !owner.contains(' ')).then(|| (pet.to_string(), owner.to_string()))
 }
 
 /// "Kaora`s warder" -> Some("Kaora") (a player's pet)
@@ -438,6 +455,8 @@ pub struct Combat {
     pub history: Vec<Fight>,
     /// encounters you've switched enemy pets back on for
     pub pets_on: BTreeSet<i64>,
+    /// pets and their owners, learned from "Pet says, 'My leader is Owner.'" (pet name lower case -> owner)
+    pub pet_owners: BTreeMap<String, String>,
     #[serde(skip)]
     pub active: Vec<Fight>,
     #[serde(skip)]
@@ -472,6 +491,7 @@ pub struct Combat {
 #[serde(default)]
 struct Recent {
     pets_on: BTreeSet<i64>,
+    pet_owners: BTreeMap<String, String>,
     fights: Vec<Fight>,
 }
 
@@ -511,6 +531,7 @@ impl Combat {
         c.saved_n = c.history.len();
         if let Some(r) = std::fs::read_to_string(recent).ok().and_then(|t| serde_json::from_str::<Recent>(&t).ok()) {
             c.pets_on = r.pets_on;
+            c.pet_owners = r.pet_owners;
             c.history.extend(r.fights);
         }
         c
@@ -569,7 +590,7 @@ impl Combat {
                 }
             }
         }
-        let r = Recent { pets_on: self.pets_on.clone(), fights: self.history[self.saved_n.min(self.history.len())..].to_vec() };
+        let r = Recent { pets_on: self.pets_on.clone(), pet_owners: self.pet_owners.clone(), fights: self.history[self.saved_n.min(self.history.len())..].to_vec() };
         if let Ok(t) = serde_json::to_string(&r) {
             let tmp = recent.with_extension("tmp");
             if std::fs::write(&tmp, t).is_ok() {
@@ -579,8 +600,19 @@ impl Combat {
         self.dirty = false;
     }
 
+    /// Whose pet this is: what the pet told you ("My leader is ..."), else its name ("Kaora`s warder").
+    pub fn owner(&self, name: &str) -> Option<String> {
+        if let Some(o) = self.pet_owners.get(&name.trim().to_lowercase()) {
+            return Some(o.clone());
+        }
+        pet_owner(name).map(|s| s.to_string())
+    }
+
     fn is_enemy(&self, name: &str) -> bool {
         if name == ME {
+            return false;
+        }
+        if self.pet_owners.contains_key(&name.trim().to_lowercase()) {
             return false;
         }
         let k = key(name);
@@ -683,6 +715,17 @@ impl Combat {
         if t > self.last_t {
             self.tick(t);
             self.last_t = t;
+        }
+        // "Innoruuk`s Chosen says, 'My leader is Technicz.'" - a pet telling you whose it is
+        if let Some((pet, owner)) = leader_line(body) {
+            let k = pet.to_lowercase();
+            if self.pet_owners.get(&k) != Some(&owner) {
+                self.pet_owners.insert(k.clone(), owner);
+                self.enemies.remove(&key(&pet));
+                self.dirty = true;
+                self.rev += 1;
+            }
+            return;
         }
         let Some(ev) = parse(body, me) else { return };
         self.rev += 1;
@@ -842,6 +885,14 @@ mod tests {
         assert_eq!(parse("You have slain a goblin!", me), Some(Event::Slain("a goblin".into(), "You".into())));
         assert_eq!(parse("A goblin has been slain by Jenartik!", me), Some(Event::Slain("A goblin".into(), "Jenartik".into())));
         assert_eq!(parse("You have been slain by a goblin!", me), Some(Event::Died("a goblin".into())));
+        assert_eq!(leader_line("Innoruuk`s Chosen says, 'My leader is Technicz.'"), Some(("Innoruuk`s Chosen".to_string(), "Technicz".to_string())));
+        assert_eq!(leader_line("Guard says, 'Hail, Technicz'"), None);
+        let mut c = Combat::default();
+        c.feed(10, "Innoruuk`s Chosen says, 'My leader is Technicz.'", "Aylia");
+        assert_eq!(c.owner("Innoruuk`s Chosen").as_deref(), Some("Technicz"));
+        assert_eq!(c.owner("Gobekab"), None);
+        c.feed(11, "Gobekab says, 'My leader is Kaora.'", "Aylia");
+        assert_eq!(c.owner("Gobekab").as_deref(), Some("Kaora"));
         assert!(is_enemy_pet("Harbinger Freglor pet") && is_enemy_pet("Dar ghoul knight pet") && !is_enemy_pet("a coerced Erudite pet") && !is_enemy_pet("Kaora`s warder") && !is_enemy_pet("skeletal minion"));
         assert!(is_named("Grachnist the Destroyer") && is_named("Tolapumj") && !is_named("Di`Zok royal guard") && !is_named("a goblin"));
     }
@@ -1030,9 +1081,9 @@ fn pct(a: u32, b: u32) -> String {
 }
 
 impl App {
-    /// "You", "Jenartik", "Kaora`s warder (Kaora's pet)"
-    fn who_label(name: &str) -> String {
-        match pet_owner(name) {
+    /// "You", "Jenartik", "Kaora`s warder (Kaora's pet)", "Innoruuk`s Chosen (Technicz's pet)"
+    fn who_label(&self, name: &str) -> String {
+        match self.combat.owner(name) {
             Some(o) => format!("{name} ({o}'s pet)"),
             None => name.to_string(),
         }
@@ -1057,9 +1108,10 @@ impl App {
                 if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && !self.combat_ui.open.remove(&key) {
                     self.combat_ui.open.insert(key.clone());
                 }
-                let col = if name == ME { pal.reward } else if pet_owner(name).is_some() { pal.teal } else { pal.item };
-                if name == ME || pet_owner(name).is_some() || !name.contains(' ') {
-                    ui.label(RichText::new(Self::who_label(name)).strong().color(col));
+                let is_pet = self.combat.owner(name).is_some();
+                let col = if name == ME { pal.reward } else if is_pet { pal.teal } else { pal.item };
+                if name == ME || is_pet || !name.contains(' ') {
+                    ui.label(RichText::new(self.who_label(name)).strong().color(col));
                 } else {
                     self.ent(ui, name, sources::Ent::Npc, RichText::new(name).strong().color(pal.orange));
                 }
@@ -1143,11 +1195,11 @@ impl App {
             ui.label(RichText::new(ago(f.end)).small().color(pal.weak));
             let me = if self.chr.name.is_empty() { self.settings.character.clone() } else { self.chr.name.clone() };
             if ui.small_button("📋 /gsay").on_hover_text("Copy a one-line summary to paste in game (group chat)").clicked() {
-                ui.ctx().copy_text(share_text(f, &me, false));
+                ui.ctx().copy_text(share_text(f, &me, false, &self.combat.pet_owners));
                 self.status = "Fight summary copied - paste it in game.".into();
             }
             if ui.small_button("📋 Discord").on_hover_text("Copy a short table for Discord").clicked() {
-                ui.ctx().copy_text(share_text(f, &me, true));
+                ui.ctx().copy_text(share_text(f, &me, true, &self.combat.pet_owners));
                 self.status = "Fight summary copied for Discord.".into();
             }
         });
@@ -1553,7 +1605,7 @@ impl App {
         for (n, w) in v.iter().take(5) {
             bars.push((lines.len(), w.dmg as f32 / top as f32));
             lines.push((
-                format!("{}: {} damage · {:.0} DPS · {:.0}% of all damage", Self::who_label(n), num(w.dmg), f.dps(w.dmg), w.dmg as f64 * 100.0 / total as f64),
+                format!("{}: {} damage · {:.0} DPS · {:.0}% of all damage", self.who_label(n), num(w.dmg), f.dps(w.dmg), w.dmg as f64 * 100.0 / total as f64),
                 if n.as_str() == ME { pal.reward } else { Color32::from_gray(220) },
             ));
         }

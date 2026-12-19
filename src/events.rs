@@ -268,6 +268,7 @@ impl App {
                 Ev::CombatRebuilt(c) => {
                     let n = c.history.len();
                     self.combat.history = c.history;
+                    self.combat.pet_owners.extend(c.pet_owners);
                     self.combat.replaced();
                     // keep your "count enemy pets" choices (encounters keep their ids across rebuilds)
                     if self.combat.zone.is_empty() {

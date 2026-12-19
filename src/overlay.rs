@@ -134,6 +134,9 @@ impl App {
         ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("eql_overlay"), builder, |ctx, _class| {
             egui::CentralPanel::default().frame(egui::Frame::none().inner_margin(4.0)).show(ctx, |ui| {
                 ui.set_max_width(w - 8.0);
+                // where the content starts: the window is sized to what's drawn below this (a panel's
+                // own rect always fills the whole window, so it can't be used to measure)
+                let top = ui.cursor().min.y;
                 ui.spacing_mut().item_spacing.y = 3.0 * ts;
                 // every text on the overlay follows its own text size
                 for (_, f) in ui.style_mut().text_styles.iter_mut() {
@@ -295,7 +298,8 @@ impl App {
                         });
                     });
                 }
-                let m = ui.min_rect().height() + 10.0;
+                // content height + the panel's margins (4 top, 4 bottom), less the spacing after the last item
+                let m = (ui.cursor().min.y - top - ui.spacing().item_spacing.y).max(0.0) + 8.0;
                 measured = Some(m);
                 if (m - h).abs() > 2.0 {
                     ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(w, m.max(30.0))));
