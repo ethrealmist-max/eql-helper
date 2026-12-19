@@ -138,7 +138,9 @@ pub fn rank_step(kind: &str) -> f64 {
     match kind {
         "buff" | "debuff" | "snare" => 0.10,
         "dot" => 0.05,
-        "mez" | "charm" | "root" | "fear" | "stun" => 0.075,
+        // 10%, like buffs: Mesmerization VIII shows 42 s in game (24 s + 80% = 43.2 s, rounded to 7 ticks), and
+        // real mezzes in a log lasted 33/34/41/42/46/46 s at ranks II/III/V/VI/VII/VIII - 7.5% fell short
+        "mez" | "charm" | "root" | "fear" | "stun" => 0.10,
         _ => 0.0,
     }
 }
@@ -204,7 +206,13 @@ impl App {
         if let Some(l) = self.settings.spell_learned.get(key) {
             // learned at one rank, now at another: scale it
             let then = self.settings.spell_learned_rank.get(key).copied().unwrap_or(rank);
-            return (*l as f64 * rank_factor(&kind, rank) / rank_factor(&kind, then), true);
+            let d = *l as f64 * rank_factor(&kind, rank) / rank_factor(&kind, then);
+            // a mez/charm/root/fear "learned" from one that was broken early (older versions did that):
+            // shorter than the wiki says isn't believable, so use the wiki
+            let wiki = self.base_dur(sp) * rank_factor(&kind, rank);
+            if !(matches!(kind.as_str(), "mez" | "charm" | "root" | "fear") && wiki > 0.0 && d < wiki * 0.9) {
+                return (d, true);
+            }
         }
         (self.base_dur(sp) * rank_factor(&kind, rank), false)
     }
@@ -223,16 +231,13 @@ impl App {
     /// EQ counts buffs down on a global 6-second server tick, not from when the spell landed:
     /// an N-tick spell ends on the N-th tick after landing - somewhere between (N-1)x6 and Nx6 seconds.
     /// With the tick rhythm known we snap to it; without, use the middle of that window.
+    /// When it ends: the spell's own duration (what the game's tooltip shows - whole 6-second ticks),
+    /// counted from when it landed. In game it can run up to one tick longer, depending on where in the
+    /// server's 6-second tick it landed (Mesmerization VIII: 42 s, seen lasting 42-48 s); the timer
+    /// shows the spell's duration, not a guess at that extra.
     fn tick_end(&self, at: f64, secs: f64) -> (f64, bool) {
         let n = (secs / 6.0).round().max(1.0);
-        match self.tick_phase {
-            Some(ph) => {
-                let wait = (ph - at.rem_euclid(6.0)).rem_euclid(6.0);
-                let first = at + if wait < 0.4 { 6.0 } else { wait };
-                (first + (n - 1.0) * 6.0, true)
-            }
-            None => (at + n * 6.0 - 3.0, false),
-        }
+        (at + n * 6.0, true)
     }
 
     fn start_timer(&mut self, key: &str, name: &str, target: &str, at: f64) {
@@ -295,13 +300,26 @@ impl App {
                 let sp = &rest[..i];
                 let target = rest[i..].split(" of ").nth(1).map(|t| t.trim_end_matches('.').to_string()).unwrap_or_else(|| "you".into());
                 self.note_tick(now);
-                if let Some((k, _)) = lookup(sp) {
+                if let Some((k, spell)) = lookup(sp) {
                     let k = k.to_string();
-                    if let Some(t) = self.spell_timers.iter().find(|t| t.key == k && t.target.eq_ignore_ascii_case(&target) && t.ended.is_none()) {
+                    let breaks = matches!(spell.timer_kind().as_str(), "mez" | "charm" | "root" | "fear");
+                    // re-casting on something that already has it: the game says the old one wore off
+                    // right as the new one lands - that ends the old timer, not the new one
+                    let fresh = self.spell_timers.iter().any(|t| t.key == k && t.target.eq_ignore_ascii_case(&target) && t.ended.is_none() && now - t.start < 1.5);
+                    let old = |t: &Timer| !fresh || now - t.start >= 1.5;
+                    if let Some(t) = self.spell_timers.iter().find(|t| t.key == k && t.target.eq_ignore_ascii_case(&target) && t.ended.is_none() && old(t)) {
                         let real = now - t.start;
-                        if real > 3.0 && (t.dur <= 0.0 || (real > t.dur * 0.4 && real < t.dur * 2.5)) {
-                            // it lasted N ticks: somewhere in ((N-1)x6, Nx6] seconds
-                            let ticks = (real / 6.0 - 0.15).ceil().max(1.0);
+                        // mez, charm, root and fear break early when the target is hit: a short one says
+                        // nothing about how long the spell lasts, so only learn from one that ran its course
+                        let expected = if t.secs > 0.0 { t.secs } else { t.dur };
+                        let ran_out = !breaks || fresh || expected <= 0.0 || real >= expected * 0.9;
+                        if real > 3.0 && !fresh && ran_out && (t.dur <= 0.0 || (real > t.dur * 0.4 && real < t.dur * 2.5)) {
+                            // an N-tick spell really lasts N x 6 s plus up to one more tick (where in the
+                            // server's tick it landed), so N x 6 to N x 6 + 6 s, give or take a second of
+                            // log rounding. If that fits what the timer expected, keep the expected length;
+                            // otherwise take the nearest whole number of ticks.
+                            let exp_ticks = (expected / 6.0).round();
+                            let ticks = if expected > 0.0 && (real - (exp_ticks * 6.0 + 3.0)).abs() <= 4.5 { exp_ticks } else { ((real - 3.0) / 6.0).round().max(1.0) };
                             self.settings.spell_learned.insert(k.clone(), (ticks * 6.0) as u32);
                             // the rank it was at when it lasted this long (yours if you set one, else
                             // whatever this duration says it is)
@@ -310,7 +328,7 @@ impl App {
                             self.save_settings();
                         }
                     }
-                    self.end_timers(|t| t.key == k && t.target.eq_ignore_ascii_case(&target), "worn off");
+                    self.end_timers(|t| t.key == k && t.target.eq_ignore_ascii_case(&target) && (!fresh || now - t.start >= 1.5), "worn off");
                 }
                 return;
             }
@@ -441,9 +459,11 @@ impl App {
             let left = (t.start + t.dur - now).max(0.0);
             let mm = (left as u64) / 60;
             let ss = (left as u64) % 60;
-            let clock = if mm > 0 { format!("{mm}:{ss:02}") } else { format!("{ss}s") };
-            // short clickies (the monk epic's ~18 s Celestial Tranquility) warn; long clicky buffs just count down
-            let urgent = left <= warn && (matches!(t.kind.as_str(), "mez" | "charm" | "root" | "fear" | "stun") || (t.kind == "click" && t.secs <= 120.0));
+            // the spell's own duration is up: it can drop any moment now (within one server tick)
+            let clock = if left <= 0.0 { "RECAST".to_string() } else if mm > 0 { format!("{mm}:{ss:02}") } else { format!("{ss}s") };
+            // crowd control and debuffs (slows, cripples, snares) want recasting before they drop; short
+            // clickies (the monk epic's ~18 s Celestial Tranquility) warn too; long clicky buffs just count down
+            let urgent = left <= warn && (matches!(t.kind.as_str(), "mez" | "charm" | "root" | "fear" | "stun" | "debuff" | "snare") || (t.kind == "click" && t.secs <= 120.0));
             if urgent && left > warn - 1.0 && !self.spell_beeped.contains(&(t.key.clone(), t.target.clone())) {
                 beep = true;
                 self.spell_beeped.insert((t.key.clone(), t.target.clone()));
@@ -492,7 +512,7 @@ impl App {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("Warn (red + chime) when a mez / charm / root / short item clicky (2 min or less) has");
+            ui.label("Warn (red + chime) so you can recast in time when a mez / charm / root / slow / cripple / snare / other debuff / short item clicky (2 min or less) has");
             changed |= ui.add(egui::DragValue::new(&mut self.settings.spell_warn).range(0..=30).suffix(" s")).changed();
             ui.label("left");
             changed |= ui.checkbox(&mut self.settings.spell_sound, "sounds (volumes under Settings > 🔊 Sounds)").changed();
@@ -524,11 +544,10 @@ impl App {
                 let seen: Vec<String> = self.settings.spell_seen.iter().cloned().collect();
                 for n in seen {
                     let mut on = !self.settings.spell_hidden.contains(&n);
-                    let key = lookup(&n).map(|(k, _)| k.to_string()).unwrap_or_default();
                     let d = lookup(&n).map(|(k, s)| self.spell_dur(k, s));
-                    let label = match (d, self.settings.spell_learned.get(&key)) {
-                        (Some((d, _)), Some(_)) => format!("{n} ({}s)", d.round()),
-                        (Some((d, _)), None) => format!("{n} (~{}s)", d.round()),
+                    let label = match d {
+                        Some((d, true)) => format!("{n} ({}s)", d.round()),
+                        Some((d, false)) => format!("{n} (~{}s)", d.round()),
                         _ => n.clone(),
                     };
                     if ui.checkbox(&mut on, label).changed() {
@@ -632,11 +651,8 @@ mod tests {
 mod tick_tests {
     #[test]
     fn snaps_to_server_tick() {
-        // ticks at 2, 8, 14 ...; a 4-tick mez landing at 10.0 ends on the 4th tick after: 14, 20, 26, 32
-        let at = 10.0_f64;
-        let ph = 2.0_f64;
-        let wait = (ph - at.rem_euclid(6.0)).rem_euclid(6.0);
-        let first = at + if wait < 0.4 { 6.0 } else { wait };
-        assert_eq!(first + 3.0 * 6.0, 32.0);
+        // Mesmerization VIII: 24 s + 80% = 43.2 s, shown in game as 42 s (7 ticks)
+        assert_eq!((24.0_f64 * 1.8 / 6.0).round() * 6.0, 42.0);
+        assert!((super::rank_factor("mez", 8) - 1.8).abs() < 1e-9);
     }
 }

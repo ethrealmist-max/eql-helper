@@ -1,12 +1,10 @@
-EQL Helper 1.5.2
+EQL Helper 1.5.3
 
-- New suggested day/night timers (off until you turn them on in World > Timers):
-  - Founy Jestands is back at 10 AM (gone 8-10 AM) - North Kaladim, Stained Parchment Top
-  - Tani N`Mar is back at 8 PM (gone 7-8 PM) - Neriak Third Gate, Stained Parchment Bottom
-  - Daytime (6 AM-6 PM): the living Lord Grimrot - Southern Karana (Torrid Corruptor)
-  The Kithicor night timer now says it's for Guise of the Coercer as well as the Rogue epic (your
-  settings for it are kept).
-- Rogue epic and Guise of the Coercer share their first steps; their notes now match each other and
-  the EQL wiki: Tani N`Mar is in Neriak Third Gate, Founy Jestands' spot and hours, and Malka Rale
-  spawning at night in place of "a courier".
-- This session: removed the Damage tile.
+- Spell timers use the spell's own duration (what the game's tooltip shows): Mesmerization VIII
+  counts down 42 seconds. When that's up the timer says RECAST - it can drop any moment within the
+  next server tick.
+- Crowd-control spell ranks add 10% each (Mesmerization VIII = 42 s in game), not 7.5%.
+- A mez, charm, root or fear that's broken early no longer teaches the app a short duration, and
+  re-mezzing the same mob no longer ends the new timer. Durations learned wrongly before are fixed.
+- The recast warning (red + chime) now covers slows, cripples, snares and other debuffs too.
+- README: a full, easy-to-read feature list.

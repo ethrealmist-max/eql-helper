@@ -233,6 +233,10 @@ struct Settings {
     /// real durations seen in your log (seconds), by spell
     #[serde(default)]
     spell_learned: BTreeMap<String, u32>,
+    /// 1 = learned durations are the spell's own length (older versions counted EQ's extra tick in);
+    /// missing from older settings files = 0
+    #[serde(default)]
+    spell_learned_v: u8,
     /// the rank each learned duration was seen at
     spell_learned_rank: BTreeMap<String, u8>,
     /// your spell ranks (+0..+10), set by you
@@ -434,6 +438,7 @@ impl Default for Settings {
             spell_hidden: BTreeSet::new(),
             spell_seen: BTreeSet::new(),
             spell_learned: BTreeMap::new(),
+            spell_learned_v: 1,
             spell_learned_rank: BTreeMap::new(),
             spell_rank: BTreeMap::new(),
             spell_warn: 6,
@@ -944,6 +949,13 @@ impl App {
             if settings.alarms_offered.remove(*old) {
                 settings.alarms_offered.insert(new.to_string());
             }
+        }
+        // learned spell durations from before 1.5.3 included EQ's extra tick: take it off once
+        if settings.spell_learned_v < 1 {
+            for v in settings.spell_learned.values_mut() {
+                *v = v.saturating_sub(6).max(6);
+            }
+            settings.spell_learned_v = 1;
         }
         // new suggested game-time timers from an update: add them (off) once
         for a in gameclock::default_alarms() {
@@ -3585,7 +3597,7 @@ pub const SOUND_KINDS: [(&str, &str, bool); 6] = [
     ("loot", "🎁 Quest item looted", false),
     ("problem", "⚠ Problems (quest item sold, loot filter...)", true),
     ("timer", "⏰ Game-time alarms", false),
-    ("spell_warn", "😴 Mez / charm / root / clicky about to end", false),
+    ("spell_warn", "😴 Mez / charm / root / debuff / clicky about to end", false),
     ("spell_resist", "✖ Mez / charm resisted", true),
     ("info", "⭐ Level-up, quest step done, raid reset", false),
 ];

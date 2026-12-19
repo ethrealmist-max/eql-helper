@@ -22,15 +22,73 @@ click Update now (Settings > Data & updates).
 
 ## What's in it
 
-- **Quests** - Iksar class quests, the Di'Zok rings, every Epic 1.0 and Nektropos Castle, step by step
-  from the EQL wiki (as well as other sources), with /way buttons, what's needed in your zone, a trip planner and Plane of Sky.
-- **Items** - your quest items (from `/outputfile inventory`), spare quest items, loot history, drop rates
-  from your own kills.
-- **Character** - experience per loadout, gear loadouts, a gear optimizer, buffs & spell stacking,
-  Motes & Fragments of Potential, factions, tradeskills.
-- **Combat** - damage meter, fight history, kill tracker, named spawn timers, raid lockouts.
-- **World** - your game's zone maps with quest pins, a leveling route, Norrath time.
-- An optional **overlay** on top of the game.
+Everything is read from your log file, your `/outputfile` exports and public sites. Hover almost anything
+in the app for an explanation, or press **F1** for the full glossary.
+
+### 🏠 Home
+- **At a glance** - your character, level and experience rate, the zone you're in, tracked quests with
+  their next step, what's needed in this zone, problems to fix (quest items in storage, loot filter, missing
+  exports), where to go next, raid lockouts and recent quest loot.
+- **This session** - coin, Motes and Fragments of Potential, experience, AA, kills and deaths since you
+  logged in, and the last things you looted with what happened to each (kept, sold and for how much,
+  Tradeskill Depot, Dragon's Hoard, currency, collection). Earlier sessions are listed too.
+- **Patch notes** - the latest EQL patch notes, with new ones marked.
+- **Your game exports** - which `/outputfile` files the app has and how old they are, with one-click copy
+  of each command.
+
+### 📜 Quests
+- Iksar class quests, the Di'Zok rings, every Epic 1.0, Nektropos Castle access and more, step by step from
+  the EQL wiki (plus TAKP and Allakhazam for spawn points and drops).
+- Every step has a plain-English line, 📍 buttons that copy a `/way`, and right-click links to the wiki,
+  Allakhazam and TAKP.
+- Steps tick themselves off from your log: items looted, hand-ins, NPC replies.
+- **Trip planner** - everything your tracked quests need, ordered as one trip.
+- **Quest checklist** (the community checklist), **Plane of Sky** and **Achievements** (zone keys included).
+- Hover an icon (🏦, 📦, ⚔...) to see what it means.
+
+### 🎒 Items
+- **Quest items** you're holding: which quest uses each and who to give it to.
+- **Spares** - quest items you no longer need.
+- **💎 Exaltations** - every Exaltation you own, which item it's in (worn, Equipment collection, bags,
+  bank) or whether it's loose, with its effects from the wiki.
+- **Loot history** and **drop rates** counted from your own kills - by item, by mob or by zone.
+
+### 🧝 Character
+- Level, classes and experience per class trio (with a ✏ to correct it).
+- **Gear loadouts** and a **gear optimizer** - the best gear you own for your classes, slot by slot,
+  scored with your own stat weights (tiers and Exaltations included).
+- **Buffs & spell stacking** - which of your spells got blocked or overwritten, and a checker that
+  predicts what stacks (game spell data, with the wiki's slots for spells it lacks - still being researched).
+- **Spell ranks** read from your log, and the spells you're still missing with where to get them.
+- **Potential** - Motes and Fragments looted, how fast, where from; a sortable rates table.
+- **Factions** and **Tradeskills** (what to make next at your skill, from what you have).
+
+### ⚔ Combat
+- **Damage meter** - live, per attacker and per spell; pets are shown with their owner. Copy a summary
+  for `/gsay` or Discord.
+- **Fight history** and a **kill tracker** (kills, time to kill, your DPS, drops).
+- **Spawn timers** for named mobs - the wiki's respawn time, the shortest gap you've seen, or your own.
+- **Raid and instance lockouts.**
+
+### 🗺 World
+- Your game's own zone maps with quest pins and your own 📌 pins.
+- A leveling route through your quests.
+- **Norrath time** and alarms for day/night spawns (Malka Rale, Tracker Azeal, Lurking Hopeful and more).
+
+### 🪟 Overlay
+An optional always-on-top window over the game that sizes itself to what it shows:
+- your next quest steps and what's needed in this zone
+- spell timers (mez, charm, root, slows, debuffs, clickies) with a warning so you can recast in time
+- info on the mob you're fighting, named respawns here, game-time alarms
+- the last three alerts (quest items looted, steps done, timers)
+
+### ⚙ Settings & data
+- A **setup checklist** with a fix button on every line.
+- **Update quest data** pulls the newest quests from the wiki and from this repository - no new app version
+  needed - and logs which quests changed.
+- **Offline Only Mode** - one switch that stops all internet use.
+- **Backups** when you ask (or once a day if you turn it on), a **character picker** for more than one
+  character, a **Report a problem** button, sounds and night mode.
 
 ## Building it yourself
 
