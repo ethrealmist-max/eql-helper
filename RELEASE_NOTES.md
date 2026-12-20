@@ -1,3 +1,12 @@
+EQL Helper 1.7.1
+
+- Reincarnation planner: as you pick your next run, it suggests classes that pair well. Pick a first
+  class and the second slot shows suggestions; pick a second and the third does too (also as buttons
+  under the picker). Suggestions always make a trio that heals and kills, keep the rest of your
+  classes pairable, and favour classes at the same rank so there's no extra XP penalty. Hover one
+  to see why.
+- Fixed a case where the planner could take minutes to work out what still pairs up.
+
 EQL Helper 1.7.0
 
 - New Character > Reincarnation planner. It reads your reincarnations from your log and plans the

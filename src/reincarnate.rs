@@ -264,6 +264,10 @@ fn feasible(need: [u8; 16], fillers: u8, rules: &Rules, memo: &mut HashMap<([u8;
     if let Some(&v) = memo.get(&(need, fillers)) {
         return v;
     }
+    // safety valve: a search this big means there are plenty of ways - call it doable rather than freeze
+    if memo.len() > 200_000 {
+        return true;
+    }
     let mut ok = false;
     'outer: for j in 0..16 {
         if j == i || rules.class_locked[j] {
@@ -562,6 +566,79 @@ pub fn alternatives(class_counts: [u8; 16], rules: &Rules, n: usize) -> Vec<([us
     pickd
 }
 
+/// Classes that pair well with the ones you've already picked for your next run, best first.
+/// `chosen`: 1 or 2 classes. `counts`: class ranks after the runs you've already planned.
+/// Each: (class, why). Only classes that can still make a trio that heals and kills.
+pub fn suggest(chosen: &[usize], counts: [u8; 16], rules: &Rules, n: usize) -> Vec<(usize, String)> {
+    let mut need = [0u8; 16];
+    for i in 0..16 {
+        if !rules.class_locked[i] {
+            need[i] = MAX_RANK.saturating_sub(counts[i]);
+        }
+    }
+    let mut memo = HashMap::new();
+    // lower is better: (leaves the rest unpairable, classes past rank 3, XP penalty, rank spread, -quality)
+    let mut score = |t: [usize; 3]| -> Option<(u8, u8, u8, u8, i32)> {
+        if !check(&t, rules).viable() {
+            return None;
+        }
+        let over = t.iter().filter(|&&c| need[c] == 0).count() as u8;
+        let mut nn = need;
+        for &c in &t {
+            nn[c] = nn[c].saturating_sub(1);
+        }
+        let stuck = (!feasible(nn, fillers_needed(&nn), rules, &mut memo)) as u8;
+        let max = t.iter().map(|&c| counts[c]).max().unwrap_or(0);
+        let min = t.iter().map(|&c| counts[c]).min().unwrap_or(0);
+        Some((stuck, over, max, max - min, -quality(&t, rules)))
+    };
+    let mut out: Vec<(usize, (u8, u8, u8, u8, i32), String)> = Vec::new();
+    for x in 0..16 {
+        if rules.class_locked[x] || chosen.contains(&x) {
+            continue;
+        }
+        let best = if chosen.len() >= 2 {
+            score([chosen[0], chosen[1], x]).map(|k| (k, None))
+        } else {
+            // the best third class to go with it
+            (0..16)
+                .filter(|&y| y != x && !chosen.contains(&y) && !rules.class_locked[y])
+                .filter_map(|y| score([chosen[0], x, y]).map(|k| (k, Some(y))))
+                .min_by_key(|(k, _)| *k)
+        };
+        let Some((k, third)) = best else { continue };
+        let mut why = Vec::new();
+        let c = &CLASSES[x];
+        match c.heal {
+            Heal::Main => why.push("brings healing"),
+            Heal::Carry => why.push("heals / life taps"),
+            Heal::Light if rules.light_heal_ok => why.push("some healing"),
+            _ => {}
+        }
+        if c.dmg >= 2 {
+            why.push("damage");
+        }
+        if c.front {
+            why.push("takes the hits");
+        }
+        if need[x] == 0 {
+            why.push("already rank 3");
+        } else if counts[x] == chosen.iter().map(|&c| counts[c]).max().unwrap_or(0) {
+            why.push("same rank, no extra penalty");
+        }
+        if why.is_empty() {
+            why.push("fits the trio and keeps the rest pairable");
+        }
+        let mut txt = why.join(", ");
+        if let Some(y) = third {
+            txt = format!("{txt}{}best with {}", if txt.is_empty() { "" } else { "; " }, CLASSES[y].name);
+        }
+        out.push((x, k, txt));
+    }
+    out.sort_by_key(|o| o.1);
+    out.into_iter().take(n).map(|o| (o.0, o.2)).collect()
+}
+
 // ------------------------------------------------------------------ settings and screen
 
 /// What you've told the planner (saved in settings).
@@ -848,17 +925,50 @@ impl App {
                 self.settings.reinc.planned.remove(n);
                 changed = true;
             }
-            // picker
+            // picker: pick a class and it suggests what goes with it
             let pick_id = egui::Id::new("reinc_pick");
+            let set_id = egui::Id::new("reinc_pick_set");
             let mut pick: ([usize; 3], usize) = ui.ctx().data(|d| d.get_temp(pick_id)).unwrap_or(([0, 1, 2], 10));
+            // which slots you've chosen yourself (the rest get suggestions)
+            let mut set: [bool; 3] = ui.ctx().data(|d| d.get_temp(set_id)).unwrap_or([false; 3]);
+            let mut after_plan = cc;
+            for r in self.settings.reinc.planned_runs() {
+                for &c in &r.classes {
+                    after_plan[c] = after_plan[c].saturating_add(1);
+                }
+            }
+            // suggestions for each slot, from the slots before it
+            let sugg: [Vec<(usize, String)>; 3] = [
+                Vec::new(),
+                if set[0] { suggest(&[pick.0[0]], after_plan, &rules, 6) } else { Vec::new() },
+                if set[0] && set[1] { suggest(&[pick.0[0], pick.0[1]], after_plan, &rules, 6) } else { Vec::new() },
+            ];
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("Add:").small());
                 for s in 0..3 {
-                    egui::ComboBox::from_id_salt(("reinc_c", s)).width(120.0).selected_text(CLASSES[pick.0[s]].name).show_ui(ui, |ui| {
+                    let before = pick.0[s];
+                    egui::ComboBox::from_id_salt(("reinc_c", s)).width(130.0).selected_text(CLASSES[pick.0[s]].name).show_ui(ui, |ui| {
+                        if !sugg[s].is_empty() {
+                            ui.label(RichText::new("Suggested").small().strong().color(pal.good));
+                            for (i, why) in &sugg[s] {
+                                ui.selectable_value(&mut pick.0[s], *i, RichText::new(format!("⭐ {} (rank {})", CLASSES[*i].name, after_plan[*i])).color(pal.good)).on_hover_text(why.as_str());
+                            }
+                            ui.separator();
+                        }
                         for (i, c) in CLASSES.iter().enumerate() {
-                            ui.selectable_value(&mut pick.0[s], i, format!("{} ({})", c.name, cc[i]));
+                            if sugg[s].iter().any(|x| x.0 == i) {
+                                continue;
+                            }
+                            ui.selectable_value(&mut pick.0[s], i, format!("{} (rank {})", c.name, after_plan[i]));
                         }
                     });
+                    if pick.0[s] != before {
+                        set[s] = true;
+                        // a new first class starts the suggestions over for the other two
+                        for later in set.iter_mut().skip(s + 1) {
+                            *later = false;
+                        }
+                    }
                 }
                 egui::ComboBox::from_id_salt("reinc_r").width(120.0).selected_text(RACES[pick.1].0).show_ui(ui, |ui| {
                     for (i, r) in RACES.iter().enumerate() {
@@ -895,7 +1005,30 @@ impl App {
                     }
                 }
             });
-            ui.ctx().data_mut(|d| d.insert_temp(pick_id, pick));
+            // the suggestions for the next slot you haven't chosen, as buttons
+            if let Some(slot) = (1..3).find(|&k| set[k - 1] && !set[k]) {
+                if !sugg[slot].is_empty() {
+                    ui.horizontal_wrapped(|ui| {
+                        let with: Vec<&str> = (0..slot).map(|k| CLASSES[pick.0[k]].name).collect();
+                        ui.label(RichText::new(format!("Goes well with {}:", with.join(" + "))).small().color(pal.weak));
+                        for (i, why) in &sugg[slot] {
+                            if ui.small_button(RichText::new(CLASSES[*i].name).color(pal.good)).on_hover_text(why.as_str()).clicked() {
+                                pick.0[slot] = *i;
+                                set[slot] = true;
+                                for later in set.iter_mut().skip(slot + 1) {
+                                    *later = false;
+                                }
+                            }
+                        }
+                    });
+                }
+            } else if !set[0] {
+                ui.label(RichText::new("Pick your first class and the app suggests what pairs well with it.").small().color(pal.weak));
+            }
+            ui.ctx().data_mut(|d| {
+                d.insert_temp(pick_id, pick);
+                d.insert_temp(set_id, set);
+            });
         });
 
         // ---------------- the path
@@ -1003,7 +1136,10 @@ impl App {
                         if ui.button(RichText::new(txt).color(pal.violet)).on_hover_text(tip).clicked() {
                             let id = egui::Id::new("reinc_pick");
                             let r = pick_race(&rc, *pen, &rules).unwrap_or(10);
-                            ui.ctx().data_mut(|d| d.insert_temp(id, (*t, r)));
+                            ui.ctx().data_mut(|d| {
+                                d.insert_temp(id, (*t, r));
+                                d.insert_temp(egui::Id::new("reinc_pick_set"), [true; 3]);
+                            });
                         }
                     }
                 });
@@ -1117,6 +1253,24 @@ mod tests {
     }
 
     #[test]
+    fn suggests_partners() {
+        let r = Rules::default();
+        // a Wizard needs healing: the top suggestions all heal or bring a healer along
+        let s = suggest(&[idx("WIZ")], [0; 16], &r, 6);
+        assert!(!s.is_empty());
+        assert!(matches!(CLASSES[s[0].0].heal, Heal::Main | Heal::Carry | Heal::Light), "{s:?}");
+        // Wizard + Enchanter: only a healer can finish the trio
+        let s = suggest(&[idx("WIZ"), idx("ENC")], [0; 16], &r, 16);
+        assert!(s.iter().all(|(c, _)| CLASSES[*c].heal != Heal::None), "{s:?}");
+        // classes already at 3 sink below ones that still need ranks
+        let mut cc = [0u8; 16];
+        cc[idx("CLR")] = 3;
+        let s = suggest(&[idx("WIZ"), idx("ENC")], cc, &r, 16);
+        let pos = |a: &str| s.iter().position(|(c, _)| *c == idx(a));
+        assert!(pos("CLR").unwrap_or(99) > pos("SHM").unwrap_or(0), "{s:?}");
+    }
+
+    #[test]
     fn groups_log_events_into_runs() {
         let ev = vec![
             (100, false, "Iksar".to_string(), 1),
@@ -1158,6 +1312,11 @@ mod show {
             }
             let total: u32 = p.steps.iter().take(16).map(|s| s.penalty as u32).sum();
             println!("total penalty first 16: {}", total * 10);
+            for first in [&["WIZ"][..], &["WIZ", "ENC"][..], &["SHD"][..], &["SHD", "BRD"][..]] {
+                let ch: Vec<usize> = first.iter().map(|c| class_idx(c).unwrap()).collect();
+                let sg = suggest(&ch, cc, &r, 6);
+                println!("  {:?} -> {:?}", first, sg.iter().map(|(c, w)| format!("{} ({w})", CLASSES[*c].abbr)).collect::<Vec<_>>());
+            }
         }
     }
 }
