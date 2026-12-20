@@ -1,3 +1,9 @@
+EQL Helper 1.6.1
+
+- The window title shows the character you're playing: name, level, classes and server
+  (e.g. "EQL Helper - Aylia - Level 44 SHD/BRD/BER - Freeport"). It updates when you level,
+  swap loadouts or switch characters.
+
 EQL Helper 1.6.0
 
 - Text size follows your Windows display scaling (100%, 125%, 150%...) for whichever monitor the

@@ -748,6 +748,8 @@ struct App {
     loot_where: HashMap<String, Vec<(String, Place, u32)>>,
     /// character of the log we're reading (when the Character setting is blank)
     log_char: Option<String>,
+    /// the character and server of the log the Character pages read ("Aylia", "Freeport")
+    char_file: Option<(String, String)>,
     /// looted since the last inventory scan (added on top of the scan's counts)
     loot_since_scan: HashMap<String, u32>,
     cl_on: [bool; 4],
@@ -1078,6 +1080,7 @@ impl App {
             inv_where: HashMap::new(),
             loot_where: HashMap::new(),
             log_char: None,
+            char_file: None,
             loot_since_scan: HashMap::new(),
             cl_on: [true; 4],
             cl_classes: HashSet::new(),
@@ -2210,6 +2213,44 @@ fn main() -> eframe::Result<()> {
 }
 
 
+/// The window title: "EQL Helper - Aylia - Level 44 SHD/BRD/BER - Freeport", leaving out what isn't known.
+fn window_title(name: &str, level: u32, classes: &[String], server: &str) -> String {
+    let mut parts = vec![tray::TITLE.to_string()];
+    if !name.is_empty() {
+        parts.push(name.to_string());
+    }
+    let lv = match (level, classes.is_empty()) {
+        (0, true) => String::new(),
+        (0, false) => classes.join("/"),
+        (l, true) => format!("Level {l}"),
+        (l, false) => format!("Level {l} {}", classes.join("/")),
+    };
+    if !lv.is_empty() && !name.is_empty() {
+        parts.push(lv);
+    }
+    if !server.is_empty() && !name.is_empty() {
+        parts.push(server.to_string());
+    }
+    parts.join(" - ")
+}
+
+/// "eqlog_Aylia_freeport.txt" -> ("Aylia", "Freeport")
+fn char_and_server(path: &std::path::Path) -> Option<(String, String)> {
+    let stem = path.file_stem()?.to_str()?;
+    let rest = stem.strip_prefix("eqlog_")?;
+    let (name, server) = rest.split_once('_')?;
+    let server: String = server
+        .split(|c: char| c == '_' || c == ' ')
+        .filter(|w| !w.is_empty())
+        .map(|w| {
+            let mut c = w.chars();
+            c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    (!name.is_empty()).then(|| (name.to_string(), server))
+}
+
 /// The window / taskbar icon (the same picture as the .exe icon).
 fn app_icon() -> egui::IconData {
     image::load_from_memory(include_bytes!(concat!(env!("OUT_DIR"), "/icon_256.png")))
@@ -2579,6 +2620,16 @@ fn fit_factor(size: egui::Vec2) -> f32 {
 }
 
 impl App {
+    /// Keep the window title on the character you're playing: name, level, classes and server.
+    fn update_title(&mut self, ctx: &egui::Context) {
+        let (name, server) = self.char_file.clone().unwrap_or_default();
+        let name = self.active_char().filter(|n| n.eq_ignore_ascii_case(&name) || name.is_empty()).unwrap_or(name);
+        let level = self.xp_now().2.unwrap_or(0);
+        let level = if level == 0 { self.cur_level() } else { level };
+        let classes = self.cur_classes();
+        tray::set_title(ctx, &window_title(&name, level, &classes, &server));
+    }
+
     /// Remember where the window is (saved on exit), and keep the right-hand panel
     /// the same share of the window when its size changes (e.g. maximize).
     fn track_window(&mut self, ctx: &egui::Context) {
@@ -4151,6 +4202,21 @@ impl App {
         let agrees = guide_mobs.is_empty() || got.iter().any(|(m, _, _)| guide_mobs.iter().any(|(g, _)| k(g) == k(m)));
         let (txt, col) = if agrees { ("✔ you've looted this", pal.good) } else { ("✔ you've looted this - from other mobs than the guides say", pal.amber) };
         ui.label(RichText::new(txt).small().strong().color(col)).on_hover_text(format!("Your own log (most reliable - this is actual EQL):\n{}", names.join("\n")));
+    }
+}
+
+#[cfg(test)]
+mod title_tests {
+    use super::*;
+    #[test]
+    fn titles() {
+        let c = vec!["SHD".to_string(), "BRD".to_string(), "BER".to_string()];
+        assert_eq!(window_title("Aylia", 44, &c, "Freeport"), "EQL Helper - Aylia - Level 44 SHD/BRD/BER - Freeport");
+        assert_eq!(window_title("Aylia", 0, &[], "Freeport"), "EQL Helper - Aylia - Freeport");
+        assert_eq!(window_title("", 44, &c, ""), "EQL Helper");
+        assert_eq!(char_and_server(std::path::Path::new("C:/x/eqlog_Aylia_freeport.txt")), Some(("Aylia".into(), "Freeport".into())));
+        assert_eq!(char_and_server(std::path::Path::new("eqlog_Bob_the_rathe.txt")), Some(("Bob".into(), "The Rathe".into())));
+        assert_eq!(char_and_server(std::path::Path::new("notes.txt")), None);
     }
 }
 

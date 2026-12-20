@@ -158,6 +158,7 @@ impl App {
         lap("alarms-patch");
         self.apply_text_scale(ctx);
         self.track_window(ctx);
+        self.update_title(ctx);
         let pal = self.pal;
         self.ui_ignored_window(ctx);
         self.ui_cmdk(ctx, pal);

@@ -709,6 +709,7 @@ impl App {
     /// Load (in the background) the stats for the character whose log we follow.
     pub(crate) fn char_refresh(&mut self, ctx: &egui::Context) {
         let Some(path) = self.char_log_path() else { return };
+        self.char_file = crate::char_and_server(&path);
         let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
         let name = name.strip_prefix("eqlog_").unwrap_or(&name).split('_').next().unwrap_or("").to_string();
         if name.is_empty() {

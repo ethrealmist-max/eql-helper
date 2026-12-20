@@ -22,7 +22,8 @@ mod imp {
     }
 
     fn app_window() -> HWND {
-        let t = wide(super::TITLE);
+        // the title changes with your character (see set_title), so look for the one it has now
+        let t = wide(&super::current_title());
         unsafe { FindWindowW(std::ptr::null(), t.as_ptr()) }
     }
 
@@ -152,4 +153,23 @@ mod imp {
 }
 
 pub const TITLE: &str = "EQL Helper";
+
+static CUR_TITLE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// The main window's title right now (the tray finds the window by it).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn current_title() -> String {
+    let t = CUR_TITLE.lock().unwrap_or_else(|e| e.into_inner());
+    if t.is_empty() { TITLE.to_string() } else { t.clone() }
+}
+
+/// Change the main window's title (only when it's different).
+pub fn set_title(ctx: &eframe::egui::Context, title: &str) {
+    let mut t = CUR_TITLE.lock().unwrap_or_else(|e| e.into_inner());
+    let now = if t.is_empty() { TITLE } else { t.as_str() };
+    if now != title {
+        *t = title.to_string();
+        ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Title(title.to_string()));
+    }
+}
 pub use imp::*;
