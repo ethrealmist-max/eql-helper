@@ -462,27 +462,28 @@ impl App {
         if yes + differ + wiki + other == 0 {
             return;
         }
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Cross-checked with TAKP:").small().strong());
-            ui.label(RichText::new(format!("✔ {yes} agree")).small().color(pal.good)).on_hover_text("EQL wiki and TAKP name the same zone, mobs or spot");
-            if differ > 0 {
-                ui.label(RichText::new(format!("⚠ {differ} differ")).small().strong().color(pal.amber)).on_hover_text("They disagree - listed below. The EQL wiki is used, since EQL changed some zones and drops");
-            }
-            ui.label(RichText::new(format!("📖 {wiki} EQL wiki only")).small().color(pal.weak)).on_hover_text("Not in classic EverQuest - EQL added it, so only the EQL wiki covers it");
-            if other > 0 {
-                ui.label(RichText::new(format!("⚒ {other} TAKP only")).small().color(pal.amber)).on_hover_text("The EQL wiki doesn't say; the TAKP (classic) answer is shown");
-            }
-            if q.kind == "epic" {
-                ui.label(RichText::new("(EQL reworked the epics - some differences are expected)").small().color(pal.weak));
-            }
-        });
+        // one line: how the steps compare with TAKP (classic EverQuest); click it for the disagreements
+        let mut head = format!("Sources: ✔ {yes} agree with TAKP");
+        if differ > 0 {
+            head.push_str(&format!(" · ⚠ {differ} differ"));
+        }
+        head.push_str(&format!(" · 📖 {wiki} EQL wiki only"));
+        if other > 0 {
+            head.push_str(&format!(" · ⚒ {other} TAKP only"));
+        }
         if differ + other == 0 {
+            ui.label(RichText::new(head).small().color(pal.weak)).on_hover_text("EQL wiki and TAKP name the same zone, mobs or spot (📖: EQL added it, so only the EQL wiki covers it)");
             return;
         }
-        egui::CollapsingHeader::new(RichText::new(format!("Where the sources disagree ({})", differ + other)).small().color(pal.amber))
+        egui::CollapsingHeader::new(RichText::new(head).small().color(pal.amber))
             .id_salt(("xcheck", &q.id))
             .default_open(false)
             .show(ui, |ui| {
+                if q.kind == "epic" {
+                    ui.label(RichText::new("EQL reworked the epics - some differences are expected. The EQL wiki is used where they differ.").small().color(pal.weak));
+                } else {
+                    ui.label(RichText::new("Where they differ the EQL wiki is used, since EQL changed some zones and drops.").small().color(pal.weak));
+                }
                 for (si, s) in q.stages.iter().enumerate() {
                     for (ti, st) in s.steps.iter().enumerate() {
                         for c in self.qdata.checks.get(&quests::step_id(&q.id, si, ti)).into_iter().flatten() {

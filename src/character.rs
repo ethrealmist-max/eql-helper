@@ -169,6 +169,13 @@ pub struct CharStats {
     pub spell_names: BTreeSet<String>,
     /// play sessions, oldest first (see session.rs)
     pub sessions: Vec<crate::session::Session>,
+    /// Dungeon Crawls, oldest first (see crawls.rs); the last may still be running
+    pub crawls: Vec<crate::crawls::Crawl>,
+    /// in a crawl now (entered its zone, not finished)
+    pub in_crawl: bool,
+    /// the Dungeon Crawler's Reincarnation Token: when this round started (0 = none going), tokens earned
+    pub token_round: i64,
+    pub tokens_earned: u32,
 }
 
 /// Your own correction of a loadout's experience: you typed `pct` when `cum` had been gained on it
@@ -195,6 +202,19 @@ pub struct XpTrack {
     pub last_t: i64,
 }
 
+/// The % from an experience line - solo or party, with or without a bonus event:
+/// "You gain experience! (2.740%)", "You gain party experience! (0.5%)",
+/// "You gain experience (with a bonus)! (1.2%)", "You gain party experience (with a bonus)! (0.3%)".
+/// The same lines with no (x%) are a full bar (no % to count).
+pub fn xp_gain(body: &str) -> Option<f64> {
+    let r = body.strip_prefix("You gain ")?;
+    let r = r.strip_prefix("party ").unwrap_or(r);
+    let r = r.strip_prefix("experience")?;
+    let r = r.strip_prefix(" (with a bonus)").unwrap_or(r);
+    let r = r.strip_prefix("! (")?;
+    r.split('%').next()?.trim().parse::<f64>().ok()
+}
+
 impl CharStats {
     fn day(&mut self, t: i64) -> &mut Day {
         let d = (t + lockouts::pacific_offset(t)).div_euclid(86400);
@@ -204,6 +224,7 @@ impl CharStats {
     /// One log line (with its timestamp).
     pub fn feed(&mut self, t: i64, body: &str) {
         self.session_line(t, body);
+        self.crawl_line(t, body);
         // play time: count gaps under 10 minutes between lines
         if self.last_line > 0 {
             let gap = t - self.last_line;
@@ -238,8 +259,8 @@ impl CharStats {
                 }
             }
         }
-        if let Some(r) = body.strip_prefix("You gain experience! (") {
-            if let Some(p) = r.split('%').next().and_then(|x| x.trim().parse::<f64>().ok()) {
+        if let Some(p) = xp_gain(body) {
+            {
                 self.xp_pct += p;
                 let cap = self.whos.iter().map(|w| w.1).max().unwrap_or(0);
                 let mut over = false;
@@ -258,6 +279,22 @@ impl CharStats {
                 if over {
                     self.xp_lost = true;
                 }
+                if self.in_crawl {
+                    // only kills from zoning in up to "You have completed the Dungeon Crawl" count for the
+                    // run (the ones after it, while you loot and leave, aren't part of finishing it)
+                    if let Some(c) = self.crawls.last_mut().filter(|c| c.end == 0) {
+                        c.kill_xp += p;
+                        c.kills += 1;
+                    }
+                }
+                // rewards waiting to be measured at the next level-up (on the loadout it landed on)
+                let lo = if self.trio.is_empty() { self.classes.join("/") } else { self.trio.join("/") };
+                for c in self.crawls.iter_mut().rev().take(5) {
+                    if c.end > 0 && c.measured.is_none() && c.pct_before.is_some() && c.loadout == lo {
+                        c.after += p;
+                        c.last_gain = p;
+                    }
+                }
                 self.xp_recent.push((t, p));
                 self.day(t).xp += p;
                 let cut = t - 3 * 3600;
@@ -267,6 +304,7 @@ impl CharStats {
             }
         } else if let Some(r) = body.strip_prefix("You have gained a level! Welcome to level ") {
             if let Ok(l) = r.trim_end_matches('!').trim().parse::<u32>() {
+                self.crawl_level_up(t, l);
                 self.level = Some(l);
                 self.level_ups.push((t, l));
                 self.xp_pct = 0.0;
@@ -389,6 +427,130 @@ impl CharStats {
         }
     }
 
+    /// Dungeon Crawl lines: entering one, finishing it, the reward (see crawls.rs).
+    fn crawl_line(&mut self, t: i64, body: &str) {
+        if let Some(z) = body.strip_prefix("You have entered ") {
+            match crate::crawls::crawl_zone(z) {
+                Some((zone, tier, kind)) => {
+                    // back into the same one (after dying, say) carries on
+                    let same = self.in_crawl && self.crawls.last().map(|c| c.zone == zone && c.tier == tier && c.kind == kind).unwrap_or(false);
+                    if !same {
+                        self.crawls.push(crate::crawls::Crawl { start: t, zone, tier, kind, ..Default::default() });
+                        let n = self.crawls.len();
+                        if n > 300 {
+                            self.crawls.drain(..n - 300);
+                        }
+                    }
+                    self.in_crawl = true;
+                }
+                None => {
+                    // left without finishing: forget an unfinished one with nothing in it
+                    if self.in_crawl {
+                        if let Some(c) = self.crawls.last() {
+                            if c.end == 0 && c.kills == 0 {
+                                self.crawls.pop();
+                            }
+                        }
+                    }
+                    self.in_crawl = false;
+                }
+            }
+        } else if body.starts_with("You have completed the Dungeon Crawl") || body.starts_with("You gained reward experience from the Dungeon Crawl") {
+            // "You have completed the Dungeon Crawl and earned reward loot!" then "You gained reward
+            // experience from the Dungeon Crawl!" - the same second; the first one ends it (a Reward
+            // Chest alone doesn't: other things have those too)
+            let loadout = if self.trio.is_empty() { self.classes.join("/") } else { self.trio.join("/") };
+            let (pct, known, level) = match (self.xp_lost, self.xp_by.get(&loadout)) {
+                (false, Some(x)) => (x.pct, x.known, x.level),
+                _ => (0.0, false, self.level),
+            };
+            let past: Vec<crate::crawls::Crawl> = self.crawls.iter().rev().skip(1).take(100).cloned().collect();
+            if let Some(c) = self.crawls.last_mut() {
+                if c.end == 0 {
+                    c.end = t;
+                    c.pct_before = known.then_some(pct);
+                    c.loadout = loadout;
+                    c.level = level;
+                    let (share, _) = crate::crawls::share(&past, &c.zone, &c.kind);
+                    c.guess = Some(c.kill_xp * share);
+                }
+            }
+            // (the guess isn't added to the log's own count of your level - a wrong guess would throw
+            // that off; it's shown alongside instead)
+            self.in_crawl = false;
+        } else if let Some(r) = body.strip_prefix("You looted ") {
+            // in the crawl, or from its Reward Chest just after
+            let open = self.in_crawl || self.crawls.last().map(|c| c.end > 0 && t - c.end <= 5).unwrap_or(false);
+            if open {
+                let what = r.split(" from ").next().unwrap_or("").trim();
+                let (n, item) = match what.split_once(' ') {
+                    Some((n, rest)) if n.chars().all(|c| c.is_ascii_digit()) => (n.parse::<u32>().unwrap_or(1), rest),
+                    _ => (1, what.strip_prefix("a ").or_else(|| what.strip_prefix("an ")).unwrap_or(what)),
+                };
+                if let Some(c) = self.crawls.last_mut() {
+                    match mote_rank(item) {
+                        Some((true, _)) => c.frags += n,
+                        Some((false, _)) => c.motes += n,
+                        None => c.items += 1,
+                    }
+                }
+            }
+        } else if body.starts_with("Your task 'Dungeon Crawler's Reincarnation Token' has been updated") || body.starts_with("You have been assigned the task 'Dungeon Crawler's Reincarnation Token'") {
+            // counted towards the token (same second as finishing the crawl)
+            if let Some(c) = self.crawls.last_mut() {
+                if c.end > 0 && t - c.end <= 2 {
+                    c.token = true;
+                }
+            }
+            if body.starts_with("You have been assigned") {
+                self.token_round = t;
+            }
+        } else if body.starts_with("You have been given: Dungeon Crawlers Reincarnation Token") || body.starts_with("You have been given: Dungeon Crawler's Reincarnation Token") {
+            self.tokens_earned += 1;
+            self.token_round = 0;
+        } else if let Some(r) = body.strip_prefix("You have gained ") {
+            // "You have gained 2 ability point(s)!" in the same second as the reward
+            if let Some(n) = r.split(' ').next().and_then(|n| n.parse::<u32>().ok()) {
+                if r.contains("ability point") {
+                    if let Some(c) = self.crawls.last_mut() {
+                        if c.end > 0 && t - c.end <= 1 {
+                            c.aa += n;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// A level-up: either the reward's own (same second) or the next one, which measures it.
+    fn crawl_level_up(&mut self, t: i64, l: u32) {
+        let loadout = if self.trio.is_empty() { self.classes.join("/") } else { self.trio.join("/") };
+        for c in self.crawls.iter_mut().rev().take(5) {
+            if c.end == 0 || c.measured.is_some() || c.pct_before.is_none() {
+                continue;
+            }
+            if t - c.end <= 1 && c.after == 0.0 {
+                c.levels += 1;
+                continue;
+            }
+            // another loadout levelling: keep waiting
+            if c.loadout != loadout {
+                continue;
+            }
+            // the next level-up on the same loadout, right after the reward's own
+            let expect = c.level.map(|x| x + c.levels + 1);
+            if expect == Some(l) && !self.xp_lost {
+                let before = c.pct_before.unwrap_or(0.0);
+                let reward = (c.levels as f64 * 100.0 - before) + (100.0 - c.after + c.last_gain / 2.0);
+                c.measured = (reward > 0.0 && reward < 1000.0).then_some(reward);
+            }
+            // either way it can't be measured any more
+            if c.measured.is_none() {
+                c.pct_before = None;
+            }
+        }
+    }
+
     /// The experience record for the loadout you're on (None before any /who).
     fn xp_now_mut(&mut self) -> Option<&mut XpTrack> {
         if self.xp_lost {
@@ -477,7 +639,7 @@ struct ReadCache {
     stats: CharStats,
 }
 
-const CACHE_V: u32 = 6;
+const CACHE_V: u32 = 9;
 
 /// Like from_log, but remembers where it got to: archives are read once, and of the live
 /// log only the part written since last time. Anything unexpected (a file changed, shrank,
@@ -1003,6 +1165,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
     #[test]
+    fn crawl_kills_stop_at_completion() {
+        let mut c = CharStats::default();
+        c.feed(100, "You have entered The Ruins of Sebilis 1 (Awakened).");
+        c.feed(110, "You gain experience! (1.5%)");
+        c.feed(120, "You gain party experience! (2.0%)");
+        c.feed(130, "You gain experience (with a bonus)! (1.0%)");
+        c.feed(200, "You have completed the Dungeon Crawl and earned reward loot!");
+        c.feed(200, "You gained reward experience from the Dungeon Crawl!");
+        // killing stragglers on the way out doesn't count towards finishing it
+        c.feed(210, "You gain experience! (1.5%)");
+        let cr = c.crawls.last().unwrap();
+        assert_eq!(cr.kills, 3);
+        assert!((cr.kill_xp - 4.5).abs() < 0.01, "{}", cr.kill_xp);
+        assert_eq!(cr.end, 200);
+    }
+
+    #[test]
     fn parsing() {
         assert_eq!(mote_rank("Mote of Minor Potential"), Some((false, 2)));
         assert_eq!(mote_rank("Mote of Potential"), Some((false, 4)));
@@ -1024,6 +1203,10 @@ mod tests {
         w.feed(130, "[40 WAR/RNG/DRU] Aylias (Iksar)  ZONE: Chardok (chardok)  ");
         assert_eq!(w.level, Some(35));
         assert_eq!(s.race.as_deref(), Some("Dark Elf"));
+        assert_eq!(xp_gain("You gain party experience! (0.5%)"), Some(0.5));
+        assert_eq!(xp_gain("You gain experience (with a bonus)! (1.25%)"), Some(1.25));
+        assert_eq!(xp_gain("You gain party experience (with a bonus)! (0.337%)"), Some(0.337));
+        assert_eq!(xp_gain("You gain experience!"), None);
         s.feed(110, "You gain experience! (1.5%)");
         s.feed(120, "You have gained a level! Welcome to level 35!");
         s.feed(130, "You gain experience! (2.25%)");

@@ -2,6 +2,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod ovwin;
+mod crawls;
 mod wikislots;
 pub(crate) use icons::IconTip;
 mod exalts;
@@ -139,6 +140,10 @@ struct Settings {
     auto_text: bool,
     /// your own text size on top of that (1.0 = normal)
     text_scale: f32,
+    /// where the window was last time (size and place when not maximized, and whether it was maximized)
+    win: Option<WinPlace>,
+    /// the right-hand panel's share of the window width, so it grows when you maximize
+    side_frac: f32,
     /// selling a quest item turns its alerts off
     mute_sold: bool,
     /// quest lines included in the leveling route (None = all Iksar class quests)
@@ -346,6 +351,8 @@ struct Settings {
     seen_version: String,
     /// offline mode: never reach the internet
     offline: bool,
+    /// Dungeon Crawl comparison: only runs near your level
+    crawl_near: bool,
     /// make a backup by itself once a day (off unless you turn it on)
     auto_backup: bool,
     /// patch notes from the EQL wiki only (not the official site)
@@ -373,6 +380,7 @@ impl Default for Settings {
             update_skip: String::new(),
             seen_version: String::new(),
             offline: false,
+            crawl_near: true,
             auto_backup: false,
             patch_wiki_only: false,
             stack_built: false,
@@ -396,6 +404,8 @@ impl Default for Settings {
             dusk: 18,
             auto_text: true,
             text_scale: 1.0,
+            win: None,
+            side_frac: 0.27,
             mute_sold: true,
             route_enabled: None,
             route_epics: Vec::new(),
@@ -480,6 +490,63 @@ impl Default for Settings {
 
 fn settings_path() -> PathBuf {
     app_dir().join("eql_quest_finder_settings.json")
+}
+
+/// The window's place on screen, in Windows' own (unscaled) units.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+struct WinPlace {
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    max: bool,
+}
+
+/// The desktop (all monitors together) and the main monitor's size, in Windows' own units.
+#[cfg(windows)]
+fn desktop_rects() -> Option<(egui::Rect, egui::Vec2)> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CXVIRTUALSCREEN, SM_CYSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN};
+    // SAFETY: plain reads of system values
+    let (x, y, w, h, pw, ph) = unsafe {
+        (
+            GetSystemMetrics(SM_XVIRTUALSCREEN),
+            GetSystemMetrics(SM_YVIRTUALSCREEN),
+            GetSystemMetrics(SM_CXVIRTUALSCREEN),
+            GetSystemMetrics(SM_CYVIRTUALSCREEN),
+            GetSystemMetrics(SM_CXSCREEN),
+            GetSystemMetrics(SM_CYSCREEN),
+        )
+    };
+    if w <= 0 || h <= 0 || pw <= 0 || ph <= 0 {
+        return None;
+    }
+    Some((egui::Rect::from_min_size(egui::pos2(x as f32, y as f32), egui::vec2(w as f32, h as f32)), egui::vec2(pw as f32, ph as f32)))
+}
+#[cfg(not(windows))]
+fn desktop_rects() -> Option<(egui::Rect, egui::Vec2)> {
+    None
+}
+
+/// Where to open the window: where it was last time if that's still on a screen,
+/// otherwise about three quarters of the main monitor.
+fn start_place(saved: Option<WinPlace>, desk: Option<(egui::Rect, egui::Vec2)>) -> (Option<egui::Pos2>, egui::Vec2, bool) {
+    let fallback = egui::vec2(1320.0, 780.0);
+    let Some((all, main)) = desk else {
+        return match saved {
+            Some(w) => (None, egui::vec2(w.w.max(900.0), w.h.max(520.0)), w.max),
+            None => (None, fallback, false),
+        };
+    };
+    if let Some(w) = saved {
+        let r = egui::Rect::from_min_size(egui::pos2(w.x, w.y), egui::vec2(w.w, w.h));
+        // at least a good piece of the title bar must still be on a screen (a monitor may have been unplugged)
+        let bar = egui::Rect::from_min_size(r.min, egui::vec2(r.width(), 30.0));
+        let fits = all.intersect(bar).width() >= 200.0 && all.intersect(bar).height() >= 10.0;
+        let size = egui::vec2(w.w.clamp(900.0, all.width().max(900.0)), w.h.clamp(520.0, all.height().max(520.0)));
+        return (if fits { Some(r.min) } else { None }, size, w.max);
+    }
+    let size = egui::vec2((main.x * 0.75).clamp(1100.0, 2400.0).min(main.x), (main.y * 0.78).clamp(680.0, 1500.0).min(main.y));
+    (Some(egui::pos2(((main.x - size.x) / 2.0).max(0.0), ((main.y - size.y) / 2.5).max(0.0))), size, false)
 }
 
 fn load_settings() -> Settings {
@@ -872,6 +939,7 @@ enum Tab {
     Patches,
     Spares,
     Exalts,
+    Crawls,
     Potential,
     Gear,
     Fight,
@@ -898,7 +966,7 @@ enum Section {
 
 fn section_of(t: Tab) -> Section {
     match t {
-        Tab::Home | Tab::Session | Tab::Patches => Section::Home,
+        Tab::Home | Tab::Session | Tab::Crawls | Tab::Patches => Section::Home,
         Tab::Quests | Tab::Trip | Tab::Checklist | Tab::Sky | Tab::Achievements => Section::Quests,
         Tab::Inventory | Tab::Spares | Tab::Exalts | Tab::History | Tab::Drops => Section::Items,
         Tab::Character | Tab::Gear | Tab::Optimizer | Tab::Stacking | Tab::Potential | Tab::Factions | Tab::Tradeskills => Section::Character,
@@ -2127,14 +2195,17 @@ fn main() -> eframe::Result<()> {
         cli(&args);
         return Ok(());
     }
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title(tray::TITLE)
-            .with_inner_size([1320.0, 780.0])
-            .with_min_inner_size([900.0, 520.0])
-            .with_icon(app_icon()),
-        ..Default::default()
-    };
+    let (pos, size, maxed) = start_place(load_settings().win, desktop_rects());
+    let mut vp = egui::ViewportBuilder::default()
+        .with_title(tray::TITLE)
+        .with_inner_size(size)
+        .with_min_inner_size([900.0, 520.0])
+        .with_maximized(maxed)
+        .with_icon(app_icon());
+    if let Some(p) = pos {
+        vp = vp.with_position(p);
+    }
+    let options = eframe::NativeOptions { viewport: vp, ..Default::default() };
     eframe::run_native("EQL Helper", options, Box::new(|cc| Ok(Box::new(App::new(cc)))))
 }
 
@@ -2487,7 +2558,89 @@ fn hour_combo(ui: &mut egui::Ui, id: &str, hour: &mut u32) {
 }
 
 
+/// The normal size for the monitor the window is on, in screen pixels per point.
+/// Windows' display scaling for that monitor (`native`: 1.0 = 100%, 1.5 = 150%) is the starting point.
+/// But a sharp screen left at 100% (a 4K monitor, say) would make everything tiny, so the size
+/// never goes below what its resolution needs: 1440 pixels on the short side is normal (1.0),
+/// 4K (2160) is treated as 150%, 5K (2880) as 200%. 1080p and 1440p screens just use Windows' setting.
+/// Windows doesn't tell apps how big a screen is in inches, only its pixels, so A+ / A- stay on top.
+fn base_scale(native: f32, monitor_px: Option<egui::Vec2>) -> f32 {
+    let by_res = monitor_px.map(|m| m.x.min(m.y) / 1440.0).unwrap_or(0.0);
+    native.max(by_res).clamp(0.5, 4.0)
+}
+
+/// A small extra size on top of the monitor's normal size for a bigger window.
+/// `size` is the window in Windows' scaled units (what a 1080p screen at 100% calls 1920 x 1080,
+/// and a 4K screen at 150% calls 2560 x 1440). Windows' scaling is what you chose to read
+/// comfortably, so this only nudges: normal (1.0) at 1320 x 780, at most 15% bigger, at least 10% smaller.
+/// It goes by the tighter of width and height so a wide but short window doesn't overflow.
+fn fit_factor(size: egui::Vec2) -> f32 {
+    (size.x / 1320.0).min(size.y / 780.0).max(0.01).powf(0.3).clamp(0.9, 1.15)
+}
+
 impl App {
+    /// Remember where the window is (saved on exit), and keep the right-hand panel
+    /// the same share of the window when its size changes (e.g. maximize).
+    fn track_window(&mut self, ctx: &egui::Context) {
+        let (maxed, minimized, outer, inner) = ctx.input(|i| {
+            let v = i.viewport();
+            (v.maximized.unwrap_or(false), v.minimized.unwrap_or(false), v.outer_rect, v.inner_rect)
+        });
+        if minimized {
+            return;
+        }
+        let ppp = ctx.pixels_per_point();
+        let native = ctx.native_pixels_per_point().unwrap_or(1.0).max(0.5);
+        let k = ppp / native; // points -> Windows' own units
+        let prev = self.settings.win;
+        let mut w = prev.unwrap_or(WinPlace { x: 0.0, y: 0.0, w: 1320.0, h: 780.0, max: false });
+        w.max = maxed;
+        if !maxed {
+            if let (Some(o), Some(i)) = (outer, inner) {
+                w.x = o.min.x * k;
+                w.y = o.min.y * k;
+                w.w = i.width() * k;
+                w.h = i.height() * k;
+            }
+        }
+        if prev.map(|p| (p.x - w.x).abs() > 0.5 || (p.y - w.y).abs() > 0.5 || (p.w - w.w).abs() > 0.5 || (p.h - w.h).abs() > 0.5 || p.max != w.max).unwrap_or(true) {
+            self.settings.win = Some(w);
+        }
+    }
+
+    /// Show a right-hand panel whose width follows the window: drag it and it keeps that share.
+    pub(crate) fn side_panel(&mut self, ctx: &egui::Context, id: &str, add: impl FnOnce(&mut Self, &mut egui::Ui)) {
+        let pid = egui::Id::new(id);
+        let win_w = ctx.screen_rect().width();
+        let last_w: f32 = ctx.data(|d| d.get_temp(pid.with("win_w"))).unwrap_or(0.0);
+        let frac = self.settings.side_frac.clamp(0.18, 0.45);
+        let max_w = (win_w * 0.45).max(300.0);
+        if (last_w - win_w).abs() > 1.0 {
+            // the window changed size (or first time): set the panel to its share of the new width
+            let want = (win_w * frac).clamp(280.0, max_w);
+            ctx.data_mut(|d| {
+                if let Some(mut st) = d.get_persisted::<egui::containers::panel::PanelState>(pid) {
+                    st.rect.set_width(want);
+                    d.insert_persisted(pid, st);
+                }
+            });
+        }
+        let r = egui::SidePanel::right(pid)
+            .resizable(true)
+            .default_width((win_w * frac).clamp(280.0, max_w))
+            .min_width(280.0)
+            .max_width(max_w)
+            .show(ctx, |ui| add(self, ui));
+        if (last_w - win_w).abs() <= 1.0 {
+            // same window size as last frame: a change in width is you dragging the edge
+            let f = (r.response.rect.width() / win_w.max(1.0)).clamp(0.18, 0.45);
+            if (f - self.settings.side_frac).abs() > 0.004 {
+                self.settings.side_frac = f;
+            }
+        }
+        ctx.data_mut(|d| d.insert_temp(pid.with("win_w"), win_w));
+    }
+
     /// Text size = (window-size factor) x (your own setting).
     /// The window-size factor grows gently: a maximized 1920-wide window is ~1.25x,
     /// 2560-wide ~1.5x, and small windows shrink a little (never below 0.85x).
@@ -2508,11 +2661,36 @@ impl App {
         let ppp = ctx.pixels_per_point();
         let native = ctx.native_pixels_per_point().unwrap_or(1.0).max(0.5);
         // window width in "unscaled" points, independent of the current zoom
-        let base_w = ctx.screen_rect().width() * ppp / native;
-        let auto = if self.settings.auto_text { (base_w / 1320.0).powf(0.6).clamp(0.85, 1.7) } else { 1.0 };
-        let target = (auto * self.settings.text_scale).clamp(0.5, 3.0);
+        // the starting size: Windows' scaling for this monitor, or more on a sharp screen left at low scaling
+        // The monitor's size arrives in points worked out with the *previous* frame's scale, so right after
+        // a scale change it's wrong for a frame. Only read it when the scale has held steady, and keep it.
+        let mid = egui::Id::new("fit_monitor_px");
+        let (last_ppp, settle, cached): (f32, u8, Option<egui::Vec2>) =
+            ctx.data(|d| (d.get_temp(mid.with("ppp")).unwrap_or(0.0), d.get_temp(mid.with("settle")).unwrap_or(0), d.get_temp(mid)));
+        let monitor = if settle == 0 && (last_ppp - ppp).abs() < 0.001 {
+            let m = ctx.input(|i| i.viewport().monitor_size).map(|m| m * ppp);
+            if let Some(m) = m {
+                ctx.data_mut(|d| d.insert_temp(mid, m));
+            }
+            m.or(cached)
+        } else {
+            cached
+        };
+        ctx.data_mut(|d| {
+            d.insert_temp(mid.with("ppp"), ppp);
+            d.insert_temp(mid.with("settle"), settle.saturating_sub(1));
+        });
+        let base = base_scale(native, monitor);
+        // window size in those units, whatever zoom is in use now; Fit to window only adds a small nudge
+        let units = ctx.screen_rect().size() * ppp / base;
+        let total = base * if self.settings.auto_text { fit_factor(units) } else { 1.0 };
+        let target = (total / native * self.settings.text_scale).clamp(0.5, 4.0);
         if (ctx.zoom_factor() - target).abs() > 0.015 {
+            if std::env::var_os("EQLH_ZOOM").is_some() {
+                eprintln!("zoom {:.3} -> {target:.3} (Windows {native}, base {base}, monitor {monitor:?})", ctx.zoom_factor());
+            }
             ctx.set_zoom_factor(target);
+            ctx.data_mut(|d| d.insert_temp(mid.with("settle"), 3u8));
         }
     }
 
@@ -2520,7 +2698,7 @@ impl App {
         // drawn right-to-left
         let mut changed = false;
         if ui.checkbox(&mut self.settings.auto_text, "Fit to window")
-            .on_hover_text("Text grows when the window is bigger (e.g. maximized) and shrinks a little in small windows")
+            .on_hover_text("Starts from your Windows display scaling for the monitor the app is on (100%, 125%, 150%...), or more on a sharp screen left at 100% (4K is treated like 150%), then makes text up to 15% bigger in a big window, a little smaller in a small one. A+ / A- (or Ctrl + / Ctrl -) adjust it from there.")
             .changed()
         {
             changed = true;
@@ -2871,13 +3049,22 @@ fn cmd_button(ui: &mut egui::Ui, pal: &Palette, cmd: &str) -> bool {
 
 /// A titled box used to group things on the settings page.
 fn group_box(ui: &mut egui::Ui, pal: &Palette, title: &str, col: Color32, add: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::none().fill(pal.header_bg).rounding(8.0).inner_margin(10.0).show(ui, |ui| {
+    egui::Frame::none().fill(pal.header_bg).stroke(egui::Stroke::new(1.5_f32, col.linear_multiply(0.6))).rounding(8.0).inner_margin(10.0).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.label(RichText::new(title).strong().size(15.0).color(col));
-        ui.add_space(4.0);
+        title_rule(ui, col);
         add(ui);
     });
-    ui.add_space(8.0);
+    ui.add_space(10.0);
+}
+
+/// A thin line in the section's colour under its title, so each section reads as its own block.
+pub(crate) fn title_rule(ui: &mut egui::Ui, col: Color32) {
+    ui.add_space(2.0);
+    let r = ui.available_rect_before_wrap();
+    let y = r.top() + 1.0;
+    ui.painter().line_segment([egui::pos2(r.left(), y), egui::pos2(r.right(), y)], egui::Stroke::new(1.0_f32, col.linear_multiply(0.55)));
+    ui.add_space(7.0);
 }
 
 impl App {
@@ -3871,14 +4058,15 @@ fn check_badge(ui: &mut egui::Ui, pal: &Palette, checks: &[quests::Check]) {
         return;
     }
     let has = |a: Agree| checks.iter().any(|c| c.agree == a);
+    // quiet when all's well (a tick), words only when something's off
     let (txt, col) = if has(Agree::Differ) {
         ("⚠ sources differ", pal.amber)
     } else if has(Agree::Yes) {
-        ("✔ TAKP agrees", pal.good)
+        ("✔", pal.good)
     } else if has(Agree::OtherOnly) {
         ("⚒ only TAKP has this", pal.amber)
     } else {
-        ("📖 EQL wiki only", pal.weak)
+        ("📖", pal.weak)
     };
     ui.label(RichText::new(txt).small().strong().color(col)).on_hover_text(check_text(checks));
 }
@@ -3963,5 +4151,57 @@ impl App {
         let agrees = guide_mobs.is_empty() || got.iter().any(|(m, _, _)| guide_mobs.iter().any(|(g, _)| k(g) == k(m)));
         let (txt, col) = if agrees { ("✔ you've looted this", pal.good) } else { ("✔ you've looted this - from other mobs than the guides say", pal.amber) };
         ui.label(RichText::new(txt).small().strong().color(col)).on_hover_text(format!("Your own log (most reliable - this is actual EQL):\n{}", names.join("\n")));
+    }
+}
+
+#[cfg(test)]
+mod window_tests {
+    use super::*;
+
+    #[test]
+    fn fit_factor_only_nudges_windows_scaling() {
+        assert!((fit_factor(egui::vec2(1320.0, 780.0)) - 1.0).abs() < 0.01);
+        // 1080p at 100%, maximized
+        let fhd = fit_factor(egui::vec2(1920.0, 1010.0));
+        assert!(fhd > 1.05 && fhd < 1.12, "{fhd}");
+        // 4K at 150% (2560 x 1440 to Windows), maximized: capped, so 1.5 x 1.15 at most
+        assert_eq!(fit_factor(egui::vec2(2560.0, 1390.0)), 1.15);
+        // ultrawide but 1080 tall: goes by the height
+        assert!((fit_factor(egui::vec2(3440.0, 1010.0)) - fhd).abs() < 0.01);
+        assert_eq!(fit_factor(egui::vec2(900.0, 520.0)), 0.9);
+    }
+
+    #[test]
+    fn base_scale_by_monitor() {
+        let px = |w: f32, h: f32| Some(egui::vec2(w, h));
+        // Windows' setting wins where it's already enough
+        assert_eq!(base_scale(1.0, px(1920.0, 1080.0)), 1.0);
+        assert_eq!(base_scale(1.0, px(2560.0, 1440.0)), 1.0);
+        assert_eq!(base_scale(1.5, px(3840.0, 2160.0)), 1.5);
+        assert_eq!(base_scale(1.25, px(1920.0, 1080.0)), 1.25);
+        assert_eq!(base_scale(2.0, px(3840.0, 2160.0)), 2.0);
+        // 4K left at 100%: treated like 150%
+        assert_eq!(base_scale(1.0, px(3840.0, 2160.0)), 1.5);
+        // portrait 4K
+        assert_eq!(base_scale(1.0, px(2160.0, 3840.0)), 1.5);
+        // monitor unknown: Windows' setting
+        assert_eq!(base_scale(1.0, None), 1.0);
+    }
+
+    #[test]
+    fn start_place_uses_saved_spot_only_if_on_screen() {
+        let desk = Some((egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1920.0, 1080.0)), egui::vec2(1920.0, 1080.0)));
+        // first run: about three quarters of the monitor, centred
+        let (p, s, m) = start_place(None, desk);
+        assert!(!m && s.x == 1440.0 && p.is_some());
+        // saved and still visible
+        let w = WinPlace { x: 100.0, y: 50.0, w: 1500.0, h: 900.0, max: true };
+        let (p, s, m) = start_place(Some(w), desk);
+        assert_eq!(p, Some(egui::pos2(100.0, 50.0)));
+        assert_eq!(s, egui::vec2(1500.0, 900.0));
+        assert!(m);
+        // saved on a monitor that's gone: keep the size, let Windows place it
+        let gone = WinPlace { x: 2500.0, y: 100.0, w: 1500.0, h: 900.0, max: false };
+        assert_eq!(start_place(Some(gone), desk).0, None);
     }
 }

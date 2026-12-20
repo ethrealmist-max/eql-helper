@@ -116,11 +116,9 @@ impl CharStats {
         }
         let s = self.sessions.last_mut().unwrap();
         s.end = t;
-        if let Some(r) = body.strip_prefix("You gain experience! (") {
-            if let Some(p) = r.split('%').next().and_then(|x| x.trim().parse::<f64>().ok()) {
-                s.xp += p;
-            }
-        } else if body.starts_with("Welcome to level ") {
+        if let Some(p) = crate::character::xp_gain(body) {
+            s.xp += p;
+        } else if body.starts_with("You have gained a level! Welcome to level ") || body.starts_with("Welcome to level ") {
             s.levels += 1;
         } else if body.starts_with("You have gained an ability point!") {
             s.aa += 1;
@@ -253,7 +251,14 @@ impl App {
                 tiles.push(("💰 Coin", character::coin_txt(cur.coin), cph, pal.amber));
                 tiles.push(("✨ Motes", format!("{}", cur.motes.iter().sum::<u32>()), rate(cur.motes.iter().sum::<u32>() as f64, ""), pal.reward));
                 tiles.push(("💎 Fragments", format!("{}", cur.frags.iter().sum::<u32>()), rate(cur.frags.iter().sum::<u32>() as f64, ""), pal.violet));
-                tiles.push(("⭐ Experience", format!("{:.1}%", cur.xp), format!("{}{}", rate(cur.xp, "%"), if cur.levels > 0 { format!(" · {} level{}", cur.levels, if cur.levels == 1 { "" } else { "s" }) } else { String::new() }), pal.good));
+                tiles.push(("⭐ Experience from kills", format!("{:.1}%", cur.xp), format!("{}{}", rate(cur.xp, "%"), if cur.levels > 0 { format!(" · {} level{}", cur.levels, if cur.levels == 1 { "" } else { "s" }) } else { String::new() }), pal.good));
+                // Dungeon Crawl rewards don't say how much: the guess (or the measured amount)
+                let done: Vec<&crate::crawls::Crawl> = self.chr.crawls.iter().filter(|c| c.end >= cur.start && c.end <= cur.end.max(cur.start) + 60).collect();
+                if !done.is_empty() {
+                    let sum: f64 = done.iter().map(|c| c.measured.or(c.guess).unwrap_or(0.0)).sum();
+                    let all_measured = done.iter().all(|c| c.measured.is_some());
+                    tiles.push(("🏰 Crawl rewards", format!("{}{:.0}%", if all_measured { "" } else { "≈" }, sum), format!("{} crawl{} done", done.len(), if done.len() == 1 { "" } else { "s" }), pal.reward));
+                }
                 tiles.push(("🌀 AA points", format!("{}", cur.aa), String::new(), pal.teal));
                 tiles.push(("💀 Kills", format!("{}", cur.kills), rate(cur.kills as f64, ""), pal.warn));
                 tiles.push(("☠ Deaths", format!("{}", cur.deaths), String::new(), if cur.deaths > 0 { pal.warn } else { pal.weak }));
@@ -272,6 +277,7 @@ impl App {
                 ui.label(RichText::new(format!("Motes: {}", pot_text(&cur, false))).small());
                 ui.label(RichText::new(format!("Fragments: {}", pot_text(&cur, true))).small());
             }
+            self.ui_crawls(ui, &pal, cur.start);
             ui.add_space(8.0);
             ui.label(RichText::new("Last 10 things looted").strong()).on_hover_text("What happened to each: kept in your bags, sold, or stored in your Tradeskill Depot, Dragon's Hoard, currency or collection");
             if cur.loot.is_empty() {
@@ -381,5 +387,50 @@ mod live {
         for x in s.sessions.iter().rev().take(6) {
             println!("{} .. {} ({} min) kills {} items {}", x.start, x.end, (x.end - x.start) / 60, x.kills, x.items);
         }
+    }
+}
+
+impl App {
+    /// Dungeon Crawls: this session's (or the last few), with the reward guessed or measured.
+    fn ui_crawls(&mut self, ui: &mut egui::Ui, pal: &Palette, since: i64) {
+        let list: Vec<crate::crawls::Crawl> = self.chr.crawls.iter().filter(|c| c.end > 0 || c.start >= since).rev().take(8).cloned().collect();
+        if list.is_empty() {
+            return;
+        }
+        ui.add_space(8.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("🏰 Recent Dungeon Crawls").strong());
+            let (share, from) = crate::crawls::share(&self.chr.crawls, "", "");
+            ui.label(RichText::new("(how is the reward worked out?)").small().color(pal.accent)).on_hover_text(format!(
+                "The game says \"You gained reward experience\" but not how much. The guess is a share of the experience from the crawl's kills ({:.0}%, from {from}).\n\nOnce you level up afterwards the app works out what the reward really was: you were at P% when it landed, your next level came after K% more from kills, so it was about (100 - P) - K. Those measured ones are marked ✔ and make the next guesses better.",
+                share * 100.0
+            ));
+        });
+        egui::Grid::new("sess_crawls").num_columns(6).striped(true).spacing([14.0, 4.0]).show(ui, |ui| {
+            for h in ["When", "Crawl", "Took", "Kills to finish", "From kills", "Reward"] {
+                ui.label(RichText::new(h).small().strong());
+            }
+            ui.end_row();
+            for c in &list {
+                ui.label(RichText::new(ago(if c.end > 0 { c.end } else { c.start })).small().color(pal.weak));
+                ui.label(RichText::new(format!("{} {} ({})", c.zone, c.tier, c.kind)).color(pal.item));
+                let took = if c.end > 0 { c.end - c.start } else { history::now_secs() - c.start };
+                ui.label(RichText::new(if c.end > 0 { format!("{} min", took / 60) } else { "in progress".into() }).small());
+                ui.label(RichText::new(if c.end > 0 { c.kills.to_string() } else { format!("{} so far", c.kills) }).small()).on_hover_text("Kills from zoning in until \"You have completed the Dungeon Crawl\"");
+                ui.label(RichText::new(format!("{:.1}%", c.kill_xp)).small());
+                let extra = match (c.levels, c.aa) {
+                    (0, 0) => String::new(),
+                    (l, 0) => format!(" (+{l} level{})", if l == 1 { "" } else { "s" }),
+                    (0, a) => format!(" (+{a} AA)"),
+                    (l, a) => format!(" (+{l} level{}, +{a} AA)", if l == 1 { "" } else { "s" }),
+                };
+                match (c.measured, c.guess) {
+                    (Some(m), _) => ui.label(RichText::new(format!("✔ {m:.0}%{extra}")).color(pal.good)).on_hover_text(format!("Worked out at your next level-up{}", c.guess.map(|g| format!(" (the guess was {g:.0}%)")).unwrap_or_default())),
+                    (None, Some(g)) => ui.label(RichText::new(format!("≈ {g:.0}%{extra}")).color(pal.reward)).on_hover_text("A guess - it's worked out properly at your next level-up on this loadout"),
+                    _ => ui.label(RichText::new("-").small().color(pal.weak)),
+                };
+                ui.end_row();
+            }
+        });
     }
 }

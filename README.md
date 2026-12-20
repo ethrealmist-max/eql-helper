@@ -31,7 +31,12 @@ in the app for an explanation, or press **F1** for the full glossary.
   exports), where to go next, raid lockouts and recent quest loot.
 - **This session** - coin, Motes and Fragments of Potential, experience, AA, kills and deaths since you
   logged in, and the last things you looted with what happened to each (kept, sold and for how much,
-  Tradeskill Depot, Dragon's Hoard, currency, collection). Earlier sessions are listed too.
+  Tradeskill Depot, Dragon's Hoard, currency, collection). Earlier sessions are listed too, and so are
+  your recent Dungeon Crawls with a guess at each reward's experience (worked out for real at your next
+  level-up).
+- **🏰 Dungeon Crawls** - your crawls compared by zone and difficulty: experience per hour (kills plus
+  reward), kills to finish, average time, motes per hour, fragments and items per run, for runs near
+  your level or all levels. Plus your Dungeon Crawler's Reincarnation Token progress.
 - **Patch notes** - the latest EQL patch notes, with new ones marked.
 - **Your game exports** - which `/outputfile` files the app has and how old they are, with one-click copy
   of each command.
@@ -87,6 +92,9 @@ An optional always-on-top window over the game that sizes itself to what it show
 - **Update quest data** pulls the newest quests from the wiki and from this repository - no new app version
   needed - and logs which quests changed.
 - **Offline Only Mode** - one switch that stops all internet use.
+- **Fits your screen** - text follows your Windows display scaling for whichever monitor the app is on
+  (a sharp screen left at 100% gets a readable size anyway), grows a little in a big window, and A+ / A-
+  adjust it. The window reopens where you left it.
 - **Backups** when you ask (or once a day if you turn it on), a **character picker** for more than one
   character, a **Report a problem** button, sounds and night mode.
 

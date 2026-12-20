@@ -203,6 +203,12 @@ impl App {
     /// How long a spell lasts at a given rank.
     pub(crate) fn spell_dur_at(&self, key: &str, sp: &Spell, rank: u8) -> (f64, bool) {
         let kind = sp.timer_kind();
+        // the wiki states its duration: that's the one (with your rank) - nothing learned overrides it
+        // (true = a duration to trust: the wiki's, or one learned from your log)
+        if sp.duration > 0 || sp.dur_lv.is_some() {
+            return (self.base_dur(sp) * rank_factor(&kind, rank), true);
+        }
+        // only spells the wiki gives no duration for are learned from your log
         if let Some(l) = self.settings.spell_learned.get(key) {
             // learned at one rank, now at another: scale it
             let then = self.settings.spell_learned_rank.get(key).copied().unwrap_or(rank);
@@ -313,7 +319,9 @@ impl App {
                         // nothing about how long the spell lasts, so only learn from one that ran its course
                         let expected = if t.secs > 0.0 { t.secs } else { t.dur };
                         let ran_out = !breaks || fresh || expected <= 0.0 || real >= expected * 0.9;
-                        if real > 3.0 && !fresh && ran_out && (t.dur <= 0.0 || (real > t.dur * 0.4 && real < t.dur * 2.5)) {
+                        // learn only what the wiki doesn't state
+                        let wiki_says = spell.duration > 0 || spell.dur_lv.is_some();
+                        if !wiki_says && real > 3.0 && !fresh && ran_out && (t.dur <= 0.0 || (real > t.dur * 0.4 && real < t.dur * 2.5)) {
                             // an N-tick spell really lasts N x 6 s plus up to one more tick (where in the
                             // server's tick it landed), so N x 6 to N x 6 + 6 s, give or take a second of
                             // log rounding. If that fits what the timer expected, keep the expected length;

@@ -12,11 +12,13 @@ impl App {
         let mut track_click = false;
         self.ui_turnin_suggest(ui, &pal);
         let h = ui.available_height();
+        // the quest list gets wider in a big window, so long names don't wrap
+        let list_w = (ui.available_width() * 0.24).clamp(270.0, 420.0);
         ui.horizontal_top(|ui| {
             // ---------- left: quest list
             ui.vertical(|ui| {
-                ui.set_width(270.0);
-                ui.add(egui::TextEdit::singleline(&mut self.q_search).hint_text("search quests, items, NPCs...").desired_width(260.0));
+                ui.set_width(list_w);
+                ui.add(egui::TextEdit::singleline(&mut self.q_search).hint_text("search quests, items, NPCs...").desired_width(list_w - 10.0));
                 egui::ScrollArea::vertical().id_salt("qlist").max_height(h - 40.0).show(ui, |ui| {
                     let needle = self.q_search.trim().to_lowercase();
                     // next up: the quests you've starred (tracked) and haven't finished - not every quest that
@@ -87,7 +89,7 @@ impl App {
                                 let txt = if mine { txt.strong() } else { txt };
                                 // star on the left, the name wraps beside it (long names used to drop below the star)
                                 ui.horizontal_top(|ui| {
-                                    ui.set_max_width(262.0);
+                                    ui.set_max_width(list_w - 8.0);
                                     ui.spacing_mut().item_spacing.x = 2.0;
                                     if self.star_button(ui, &pal, &q.id) {
                                         star = Some(q.id.clone());
@@ -106,13 +108,61 @@ impl App {
             ui.separator();
             // ---------- right: selected quest
             ui.vertical(|ui| {
-                self.ui_lf_conflicts(ui, &pal);
-                self.ui_fetch_summary(ui, &pal);
+                // heads-ups about all your quests (loot filter, storage) in their own box, apart from the quest
+                {
+                    let warn_box = |ui: &mut egui::Ui| {
+                        self.ui_lf_conflicts(ui, &pal);
+                        self.ui_fetch_summary(ui, &pal);
+                    };
+                    let probe = ui.ctx().memory(|m| m.data.get_temp::<bool>(egui::Id::new("q_warn_any")).unwrap_or(true));
+                    if probe {
+                        let r = egui::Frame::none().fill(pal.amber.linear_multiply(0.05)).stroke(egui::Stroke::new(1.0_f32, pal.amber.linear_multiply(0.5))).rounding(8.0).inner_margin(egui::Margin::symmetric(10.0, 6.0)).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            let before = ui.min_rect().height();
+                            warn_box(ui);
+                            ui.min_rect().height() > before + 1.0
+                        });
+                        ui.ctx().memory_mut(|m| m.data.insert_temp(egui::Id::new("q_warn_any"), r.inner));
+                        ui.add_space(6.0);
+                    } else {
+                        // nothing to warn about last frame: check again without the box
+                        let before = ui.min_rect().height();
+                        warn_box(ui);
+                        let any = ui.min_rect().height() > before + 1.0;
+                        ui.ctx().memory_mut(|m| m.data.insert_temp(egui::Id::new("q_warn_any"), any));
+                    }
+                }
                 let Some(q) = self.qdata.quests.get(self.qsel).cloned() else { return };
                 let cc = class_color(&q.class, &pal, night);
+                // ---- the quest's header, in one box: name and buttons, what it is, rewards, progress, sources
+                egui::Frame::none()
+                    .fill(cc.linear_multiply(0.05))
+                    .stroke(egui::Stroke::new(1.5_f32, cc.linear_multiply(0.7)))
+                    .rounding(8.0)
+                    .inner_margin(egui::Margin::symmetric(12.0, 10.0))
+                    .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                // name on the left, Track / Hide done / note on the right
+                ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.set_max_width((ui.available_width() - 300.0).max(200.0));
+                        sourcing::quest_menu(ui, &pal, &q, RichText::new(format!("{} {}", icons::class(&q.class), q.name)).size(20.0).strong().color(cc));
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        self.note_button(ui, &q.id, &q.name);
+                        ui.checkbox(&mut self.q_hide_done, "Hide done steps");
+                        let on = self.is_tracked(&q.id);
+                        let tb = egui::Button::new(RichText::new(if on { "★ Tracking" } else { "★ Track" }).color(if on { pal.amber } else { pal.weak }))
+                            .stroke(egui::Stroke::new(1.0_f32, if on { pal.amber } else { pal.weak }))
+                            .rounding(6.0);
+                        if ui.add(tb).on_hover_text("Tracked quests show in 'Needed in this zone' (pick 'Tracked quests' there)").clicked() {
+                            track_click = true;
+                        }
+                    });
+                });
+                // what it is, your guild standing, where it's written up
                 ui.horizontal_wrapped(|ui| {
-                    sourcing::quest_menu(ui, &pal, &q, RichText::new(format!("{} {}", icons::class(&q.class), q.name)).size(20.0).strong().color(cc));
-                    ui.label(RichText::new(icons::quest_kind(&q.kind)).size(16.0).color(cc));
+                    ui.label(RichText::new(icons::quest_kind(&q.kind)).color(cc));
                     ui.label(RichText::new(format!("{} · {}", q.class, match q.kind.as_str() { "epic" => "Epic 1.0", "armor" => "armor quest", "ring" => "Chardok ring quest (any class)", "access" => "zone access / key quest (any class) - EverQuest Legends, not EQ2", _ => "class quest" })).color(pal.weak));
                     sourcing::source_icons(ui, &pal, &sourcing::quest_page(&q), sources::Ent::Quest, &{
                         let page = sourcing::quest_page(&q);
@@ -135,34 +185,34 @@ impl App {
                             }
                         }
                     }
-                    let on = self.is_tracked(&q.id);
-                    let tb = egui::Button::new(RichText::new(if on { "★ Tracking" } else { "★ Track" }).color(if on { pal.amber } else { pal.weak }))
-                        .stroke(egui::Stroke::new(1.0_f32, if on { pal.amber } else { pal.weak }))
-                        .rounding(6.0);
-                    if ui.add(tb).on_hover_text("Tracked quests show in 'Needed in this zone' (pick 'Tracked quests' there)").clicked() {
-                        track_click = true;
-                    }
-                    ui.checkbox(&mut self.q_hide_done, "Hide done steps");
-                    self.note_button(ui, &q.id, &q.name);
                 });
                 self.note_line(ui, &q.id, 0.0);
-                // what you get for it, with the item's picture
+                crate::title_rule(ui, cc);
+                // what you get for it: small pictures, one wrapped line
                 let rewards: Vec<String> = if q.rewards.is_empty() { q.stages.last().and_then(|s| s.reward.clone()).into_iter().collect() } else { q.rewards.clone() };
                 if !rewards.is_empty() {
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new("🎁 Reward:").strong().color(pal.reward));
-                        for r in &rewards {
-                            self.item_icon(ui, r, 32.0);
-                            self.ent(ui, r, sources::Ent::Item, RichText::new(r).strong().color(pal.item));
-                            ui.add_space(10.0);
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        ui.label(RichText::new(if rewards.len() == 1 { "🎁 Reward" } else { "🎁 Rewards" }).strong().color(pal.reward));
+                        for (i, r) in rewards.iter().enumerate() {
+                            if i > 0 {
+                                ui.label(RichText::new("·").color(pal.weak));
+                            }
+                            self.item_icon(ui, r, 20.0);
+                            self.ent(ui, r, sources::Ent::Item, RichText::new(r).color(pal.item));
                         }
                     });
+                    ui.add_space(4.0);
                 }
                 let (d, t) = self.qdata.counts(&q, &self.cl_progress);
                 let frac = if t == 0 { 0.0 } else { d as f32 / t as f32 };
-                ui.add(egui::ProgressBar::new(frac).text(format!("{d}/{t} steps")).fill(cc.linear_multiply(0.8)));
-                ui.label(RichText::new("Steps tick themselves when you loot the item or it shows up in a scan; having a stage's reward completes that stage and everything before it. Built from the EQL wiki - verify in game.").small().color(pal.weak));
+                ui.horizontal(|ui| {
+                    ui.add(egui::ProgressBar::new(frac).text(format!("{d}/{t} steps")).fill(cc.linear_multiply(0.8)).desired_width((ui.available_width() - 40.0).max(100.0)));
+                    ui.label(RichText::new("(?)").small().color(pal.accent)).on_hover_text("Steps tick themselves when you loot the item or it shows up in a scan; having a stage's reward completes that stage and everything before it. Built from the EQL wiki - verify in game.");
+                });
                 self.ui_quest_checks(ui, &pal, &q);
+                    });
+                ui.add_space(6.0);
                 egui::ScrollArea::vertical().id_salt(("qsteps", self.qsel)).max_height(h - 110.0).auto_shrink([false; 2]).show(ui, |ui| {
                     let first_open = q.stages.iter().enumerate().position(|(si, s)| (0..s.steps.len()).any(|ti| !self.cl_progress.is_done(&quests::step_id(&q.id, si, ti))));
                     for (si, s) in q.stages.iter().enumerate() {
@@ -317,7 +367,7 @@ impl App {
                     ui.add_space(30.0);
                     egui::Frame::none().fill(pal.teal.linear_multiply(0.10)).rounding(4.0).inner_margin(egui::Margin::symmetric(6.0, 3.0)).show(ui, |ui| {
                         ui.set_max_width(ui.available_width().min(900.0));
-                        let sc = ui.visuals().strong_text_color();
+                        let sc = ui.visuals().text_color();
                         self.linked_row(ui, &format!("👉 {p}"), |s| RichText::new(s).color(sc));
                     });
                 });
@@ -364,7 +414,11 @@ impl App {
         });
         self.note_line(ui, id, 30.0);
         self.kill_rows(ui, pal, kill.0, kill.1, kill.2, links, mark.done, copied);
-        ui.add_space(3.0);
+        // a faint line between steps so each reads as its own block
+        ui.add_space(4.0);
+        let r = ui.available_rect_before_wrap();
+        ui.painter().line_segment([egui::pos2(r.left() + 30.0, r.top()), egui::pos2(r.right() - 10.0, r.top())], egui::Stroke::new(1.0_f32, pal.weak.linear_multiply(0.25)));
+        ui.add_space(5.0);
     }
 
     /// "⚔ Kill:" line for a step - every mob, a source menu for each, its spawn waypoint and my drop rate.
@@ -912,9 +966,9 @@ impl App {
         let max_h = (ui.available_height() - 6.0).max(160.0);
         egui::ScrollArea::vertical().id_salt("zone_needs").max_height(max_h).auto_shrink([false, true]).show(ui, |ui| {
             for n in &needs {
-                egui::Frame::none().fill(pal.header_bg).rounding(6.0).inner_margin(8.0).show(ui, |ui| {
+                egui::Frame::none().fill(pal.header_bg).stroke(egui::Stroke::new(1.0_f32, pal.teal.linear_multiply(0.35))).rounding(6.0).inner_margin(8.0).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    // ---- 1. what to do, in one line
+                    // ---- 1. what to do
                     let here_how: Option<&quests::How> = n.how.iter().find(|h| h.zone.as_deref().map(|z| game::same_zone(z, &zone)).unwrap_or(h.zone.is_none()));
                     let item_n = format!("{}{}", n.item, if n.count > 1 && !n.from_checklist { format!(" ×{}", n.count) } else { String::new() });
                     let (verb, col, rest) = match here_how.map(|h| h.how.as_str()) {
@@ -930,16 +984,13 @@ impl App {
                         Some("quest") => ("📜 QUEST REWARD", pal.violet, String::new()),
                         _ => ("📦 GET", pal.item, String::new()),
                     };
+                    // ---- the item: tick, picture, name, how many you have, look it up
                     ui.horizontal_wrapped(|ui| {
                         let mut d = false;
                         if ui.checkbox(&mut d, "").on_hover_text("Mark as collected").changed() {
                             for id in &n.step_ids {
                                 toggles.push((id.clone(), true));
                             }
-                        }
-                        ui.label(RichText::new(verb).strong().color(col)).icon_tip(verb);
-                        if !rest.is_empty() {
-                            ui.label(RichText::new(&rest).strong());
                         }
                         self.item_icon(ui, &n.item, 22.0);
                         self.ent(ui, &n.item, sources::Ent::Item, RichText::new(&item_n).strong().color(pal.item));
@@ -948,24 +999,47 @@ impl App {
                             let need = n.count.max(1);
                             ui.label(RichText::new(format!("have {have}/{need}")).small().color(if have >= need { pal.good } else { pal.weak }));
                         }
+                        sources_menu(ui, &pal, &n.item, sources::Ent::Item, &n.links);
+                        let cks: Vec<quests::Check> = n.step_ids.iter().filter_map(|id| self.qdata.checks.get(id)).flatten().cloned().collect();
+                        check_badge(ui, &pal, &cks);
                     });
                     if !n.from_checklist {
                         if let Some(w) = self.lf_warn(&n.item) {
                             ui.label(RichText::new(&w).small().strong().color(if w.starts_with("✔") { pal.amber } else { pal.warn })).on_hover_text("Change it in the loot window (Edit Filters) so you keep it");
                         }
                     }
-                    // ---- 2. where: mobs / vendor / spot, each cross-checked with TAKP
+                    ui.add_space(2.0);
+                    // ---- then one labelled line each: how, where, also, then, for
+                    let label_w = 52.0;
+                    let row = |ui: &mut egui::Ui, label: &str, col: Color32, add: &mut dyn FnMut(&mut egui::Ui)| {
+                        ui.horizontal_top(|ui| {
+                            ui.add_space(26.0);
+                            ui.allocate_ui_with_layout(egui::vec2(label_w, 16.0), egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                                ui.label(RichText::new(label).small().strong().color(col));
+                            });
+                            ui.horizontal_wrapped(|ui| add(ui));
+                        });
+                    };
+                    let how_txt = match here_how.map(|h| h.how.as_str()) {
+                        Some("kill") => rest.trim_end_matches("  ->  loot").to_string(),
+                        _ => rest.clone(),
+                    };
+                    row(ui, verb.split(' ').nth(1).unwrap_or(verb), col, &mut |ui: &mut egui::Ui| {
+                        ui.label(RichText::new(verb.split(' ').next().unwrap_or("")).color(col)).icon_tip(verb);
+                        if !how_txt.is_empty() {
+                            ui.label(RichText::new(&how_txt).small());
+                        }
+                    });
+                    // where: mobs / vendor / spot, each with its /way
                     let mut any_way = false;
                     if let Some(h) = here_how {
                         let names: Vec<String> = match h.how.as_str() {
                             "kill" => h.mobs.iter().take(3).cloned().collect(),
                             _ => h.npc.iter().cloned().collect(),
                         };
-                        for m in &names {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.add_space(22.0);
+                        for (i, m) in names.iter().enumerate() {
+                            row(ui, if i == 0 { "WHERE" } else { "" }, pal.teal, &mut |ui: &mut egui::Ui| {
                                 self.ent(ui, m, sources::Ent::Npc, RichText::new(m).small().strong());
-                                sourcing::source_icons(ui, &pal, m, sources::Ent::Npc, &n.links);
                                 let given = h
                                     .way
                                     .as_ref()
@@ -975,20 +1049,21 @@ impl App {
                                     sourcing::way_pick_ui(ui, &pal, &pick, &mut copied);
                                     any_way = true;
                                 } else {
-                                    ui.label(RichText::new("no location in any source").small().color(pal.weak));
+                                    ui.label(RichText::new("no location known").small().color(pal.weak));
                                 }
                                 if h.how == "kill" {
                                     if let Some(r) = self.rate_for(&n.item, m) {
                                         ui.label(RichText::new(format!("📊 {r}")).small().color(pal.orange)).on_hover_text(format!("Your own rate from {m}, counted from your log"));
                                     }
                                 }
+                                sources_menu(ui, &pal, m, sources::Ent::Npc, &n.links);
                             });
                         }
                         if names.is_empty() {
                             if let Some(d) = &h.detail {
-                                ui.horizontal_wrapped(|ui| {
-                                    ui.add_space(22.0);
-                                    ui.label(RichText::new(d).small().color(pal.weak));
+                                let d = d.clone();
+                                row(ui, "WHERE", pal.teal, &mut |ui: &mut egui::Ui| {
+                                    ui.label(RichText::new(&d).small().color(pal.weak));
                                 });
                             }
                         }
@@ -999,12 +1074,11 @@ impl App {
                     if !any_way {
                         let wname = n.way.as_ref().map(|w| w.0.clone()).unwrap_or_default();
                         let pick = self.best_way(&wname, Some(&zone), n.way.as_ref(), n.way_note.as_deref());
-                        ui.horizontal_wrapped(|ui| {
-                            ui.add_space(22.0);
+                        row(ui, "WHERE", pal.teal, &mut |ui: &mut egui::Ui| {
                             match &pick {
                                 Some(p) => sourcing::way_pick_ui(ui, &pal, p, &mut copied),
                                 None => {
-                                    ui.label(RichText::new("📍 no location known yet - check the sources:").small().color(pal.weak));
+                                    ui.label(RichText::new("no location known yet - check the sources").small().color(pal.weak));
                                 }
                             }
                             if n.from_checklist {
@@ -1022,34 +1096,27 @@ impl App {
                         .map(|h| format!("{} in {}", icons::how(&h.how).1.to_lowercase(), h.zone.clone().unwrap_or_default()))
                         .collect();
                     if !elsewhere.is_empty() {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.add_space(22.0);
-                            ui.label(RichText::new(format!("also: {}", elsewhere.join(", "))).small().color(pal.weak));
+                        row(ui, "ALSO", pal.weak, &mut |ui: &mut egui::Ui| {
+                            ui.label(RichText::new(elsewhere.join(", ")).small().color(pal.weak));
                         });
                     }
-                    // ---- 3. then what, and for which quest
-                    for (npc, tz, qn) in &n.then {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.add_space(22.0);
-                            ui.label(RichText::new("🎁 then bring it to").small().color(pal.pink));
+                    // then what, and for which quest
+                    for (npc, tz, _qn) in &n.then {
+                        row(ui, "THEN", pal.pink, &mut |ui: &mut egui::Ui| {
+                            ui.label(RichText::new("bring it to").small().color(pal.weak));
                             ui.label(RichText::new(npc).small().strong().color(pal.pink));
                             if let Some(z) = tz {
                                 ui.label(RichText::new(format!("in {z}")).small().color(pal.teal));
                             }
-                            ui.label(RichText::new("for").small().color(pal.weak));
-                            let cc = n.quests.iter().find(|q| &q.0 == qn).map(|q| class_color(&q.1, &pal, night)).unwrap_or(pal.weak);
-                            if let Some(qi) = self.quest_link(ui, &pal, qn, RichText::new(qn).small().color(cc)) {
-                                open_quest = Some(qi);
-                            }
                         });
                     }
-                    let shown: HashSet<&String> = n.then.iter().map(|t| &t.2).collect();
-                    let rest_q: Vec<&(String, String)> = n.quests.iter().filter(|q| !shown.contains(&q.0)).collect();
-                    if !rest_q.is_empty() {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.add_space(22.0);
-                            ui.label(RichText::new("for").small().color(pal.weak));
-                            for (qn, class) in rest_q {
+                    let quests_for: Vec<(String, String)> = n.quests.clone();
+                    if !quests_for.is_empty() {
+                        row(ui, "FOR", pal.weak, &mut |ui: &mut egui::Ui| {
+                            for (i, (qn, class)) in quests_for.iter().enumerate() {
+                                if i > 0 {
+                                    ui.label(RichText::new("·").small().color(pal.weak));
+                                }
                                 let col = if class.is_empty() { pal.weak } else { class_color(class, &pal, night) };
                                 if let Some(qi) = self.quest_link(ui, &pal, qn, RichText::new(qn).small().color(col)) {
                                     open_quest = Some(qi);
@@ -1057,16 +1124,8 @@ impl App {
                             }
                         });
                     }
-                    // ---- 4. look the item up anywhere
-                    ui.horizontal_wrapped(|ui| {
-                        ui.add_space(22.0);
-                        ui.label(RichText::new("item:").small().color(pal.weak));
-                        sourcing::source_icons(ui, &pal, &n.item, sources::Ent::Item, &n.links);
-                        let cks: Vec<quests::Check> = n.step_ids.iter().filter_map(|id| self.qdata.checks.get(id)).flatten().cloned().collect();
-                        check_badge(ui, &pal, &cks);
-                    });
                 });
-                ui.add_space(3.0);
+                ui.add_space(6.0);
             }
         });
         if let Some(qi) = open_quest {

@@ -143,6 +143,7 @@ impl App {
             Section::Home => {
                 self.sub_tab(ui, Tab::Home, "🏠 At a glance".into(), pal.accent);
                 self.sub_tab(ui, Tab::Session, "⏱ This session".into(), pal.amber);
+                self.sub_tab(ui, Tab::Crawls, "🏰 Dungeon Crawls".into(), pal.reward);
                 let un = self.patch.unread();
                 self.sub_tab(ui, Tab::Patches, if un > 0 { format!("📰 Patch notes ({un} new)") } else { "📰 Patch notes".into() }, pal.pink);
             }

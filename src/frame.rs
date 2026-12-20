@@ -157,6 +157,7 @@ impl App {
         }
         lap("alarms-patch");
         self.apply_text_scale(ctx);
+        self.track_window(ctx);
         let pal = self.pal;
         self.ui_ignored_window(ctx);
         self.ui_cmdk(ctx, pal);
@@ -352,24 +353,24 @@ impl App {
         // ---------------- right side: depends on the section
         match section_of(self.tab) {
             Section::Items if matches!(self.tab, Tab::Inventory | Tab::History) => {
-                egui::SidePanel::right("side_inv").resizable(true).default_width(360.0).min_width(280.0).show(ctx, |ui| {
+                self.side_panel(ctx, "side_inv", |me, ui| {
                     ui.add_space(4.0);
-                    self.ui_details(ui, pal);
+                    me.ui_details(ui, pal);
                     ui.add_space(6.0);
                     ui.separator();
-                    self.ui_loot_feed(ui, pal);
+                    me.ui_loot_feed(ui, pal);
                 });
             }
             Section::Quests if matches!(self.tab, Tab::Quests | Tab::Checklist | Tab::Sky) => {
-                egui::SidePanel::right("side_zone").resizable(true).default_width(360.0).min_width(280.0).show(ctx, |ui| {
+                self.side_panel(ctx, "side_zone", |me, ui| {
                     ui.add_space(4.0);
-                    self.ui_zone_needs(ui, pal);
+                    me.ui_zone_needs(ui, pal);
                 });
             }
             Section::World if self.tab == Tab::Route => {
-                egui::SidePanel::right("side_zone").resizable(true).default_width(360.0).min_width(280.0).show(ctx, |ui| {
+                self.side_panel(ctx, "side_zone", |me, ui| {
                     ui.add_space(4.0);
-                    self.ui_zone_needs(ui, pal);
+                    me.ui_zone_needs(ui, pal);
                 });
             }
             _ => {}
@@ -480,6 +481,10 @@ impl App {
                 }
                 Tab::Lockouts => {
                     self.ui_lockouts(ui, pal);
+                    return;
+                }
+                Tab::Crawls => {
+                    self.ui_crawl_compare(ui, pal);
                     return;
                 }
                 Tab::Character => {

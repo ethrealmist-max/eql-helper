@@ -1,6 +1,12 @@
 //! Items > 💎 Exaltations: every Exaltation you own from your newest /outputfile inventory - which
 //! item it sits in (worn, in your Equipment collection, in a bag or the bank) or loose in your
 //! Augmentation storage - with its effects from the EQL wiki.
+//!
+//! Exaltations are EQL's own: one effect (focus, click, worn or proc) taken off a levelled-up item
+//! so it can go into another. Other EverQuest sites only know those effects as fixed parts of items,
+//! so "Fishbone Earring (Exaltation)" is ONE of the Fishbone Earring's effects, not the earring.
+//! In the export, an item's Exaltation sub-slots are 7 = focus, 8 = click, 9 = worn, 10 = proc (worked
+//! out from a real export; slot +0, the Ornamentation, isn't an effect).
 
 use super::*;
 
@@ -14,6 +20,19 @@ pub struct Exalt {
     pub place: String,
     /// 0 worn, 1 equipment collection, 2 bags, 3 bank, 4 loose
     pub order: u8,
+    /// which kind of effect it is, from the sub-slot it's in ("focus", "click", "worn", "proc")
+    pub kind: Option<&'static str>,
+}
+
+/// Sub-slot number in an item -> the kind of Exaltation that goes there.
+fn slot_kind(loc: &str) -> Option<&'static str> {
+    match loc.rsplit_once("-Slot")?.1.trim() {
+        "7" => Some("focus"),
+        "8" => Some("click"),
+        "9" => Some("worn"),
+        "10" => Some("proc"),
+        _ => None,
+    }
 }
 
 fn place_name(loc: &str) -> (String, u8) {
@@ -72,7 +91,8 @@ pub fn parse(text: &str) -> Vec<Exalt> {
             place = format!("{place} (loose)");
             order = 4;
         }
-        out.push(Exalt { name: name.to_string(), id, host, place, order });
+        let kind = host.as_ref().and_then(|_| slot_kind(p[0]));
+        out.push(Exalt { name: name.to_string(), id, host, place, order, kind });
     }
     out.sort_by(|a, b| a.order.cmp(&b.order).then(a.place.cmp(&b.place)).then(a.name.cmp(&b.name)));
     out
@@ -111,9 +131,23 @@ impl App {
         let slotted = list.iter().filter(|e| e.host.is_some()).count();
         ui.label(RichText::new(format!("{} Exaltations - {} slotted into items, {} loose. From your inventory export {}. Open your bank before exporting so bank items count.", list.len(), slotted, list.len() - slotted, ago(t))).small().color(pal.weak));
         ui.add_space(4.0);
+        ui.label(RichText::new("Exaltations have no level requirement of their own. They carry the class and slot limits of the item they came from, and the item they go into takes those on (EQL wiki: Exaltations).").small().color(pal.weak));
+        // the source items' class and slot limits, from the wiki
+        let mut want: Vec<String> = Vec::new();
+        for e in &list {
+            let base = e.name.trim_end_matches("(Exaltation)").trim().to_string();
+            let k = base.to_lowercase();
+            if !self.lookups.stats.contains_key(&k) && self.opt_ui.asked.insert(k) {
+                want.push(base);
+            }
+        }
+        want.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+        for chunk in want.chunks(40).rev() {
+            self.lookups.queue.push_front(lookups::Job::Stats(chunk.to_vec()));
+        }
         egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
-            egui::Grid::new("exalts").striped(true).num_columns(4).spacing([14.0, 4.0]).show(ui, |ui| {
-                for h in ["Exaltation", "In item", "Where", "Effects (EQL wiki)"] {
+            egui::Grid::new("exalts").striped(true).num_columns(6).spacing([14.0, 4.0]).show(ui, |ui| {
+                for h in ["Exaltation", "In item", "Where", "Classes", "Slots", "Effects (EQL wiki)"] {
                     ui.label(RichText::new(h).strong().small());
                 }
                 ui.end_row();
@@ -125,9 +159,32 @@ impl App {
                     });
                     ui.label(e.host.clone().unwrap_or_else(|| "-".into()));
                     ui.label(RichText::new(&e.place).color(if e.order == 0 { pal.good } else { ui.visuals().text_color() }));
-                    let fx = match self.lookups.item_fx(&e.name) {
-                        Some(s) => tidy_fx(s.strip_prefix(&format!("{base}: ")).unwrap_or(&s)),
-                        None if self.lookups.item(&e.name).is_some() => "none listed on the wiki".into(),
+                    // what it brings with it: the source item's classes and slots
+                    match self.lookups.stats.get(&base.to_lowercase()).filter(|s| s.found) {
+                        Some(st) => {
+                            ui.label(RichText::new(if st.classes.is_empty() { "ALL".to_string() } else { st.classes.join(" ") }).small());
+                            let mut slots: Vec<&str> = st.slots.iter().filter_map(|i| crate::gear::SLOTS.get(*i).copied()).collect();
+                            slots.dedup();
+                            let mut txt = if slots.is_empty() { "-".to_string() } else { slots.join(", ") };
+                            if st.two_hand {
+                                txt.push_str(" (two-handed: Primary only)");
+                            }
+                            ui.label(RichText::new(txt).small());
+                        }
+                        None => {
+                            ui.label(RichText::new("...").small().color(pal.weak));
+                            ui.label(RichText::new("...").small().color(pal.weak));
+                        }
+                    }
+                    // an Exaltation is one of the source item's effects: the one its sub-slot says
+                    let fx = match self.lookups.item(&e.name) {
+                        Some(f) if !f.fx.is_empty() => {
+                            let mine: Vec<&lookups::Fx> = f.fx.iter().filter(|x| e.kind.map(|k| x.kind == k).unwrap_or(true)).collect();
+                            let mine = if mine.is_empty() { f.fx.iter().collect() } else { mine };
+                            let txt = tidy_fx(&mine.iter().map(|x| format!("{} {}", x.kind, x.spell)).collect::<Vec<_>>().join(", "));
+                            if e.kind.is_none() && mine.len() > 1 { format!("one of: {txt}") } else { txt }
+                        }
+                        Some(_) => "none listed on the wiki".into(),
                         None => "not looked up yet".into(),
                     };
                     ui.label(RichText::new(fx).small().color(pal.weak));
@@ -159,6 +216,7 @@ mod tests {
         assert_eq!(v.len(), 3);
         assert_eq!(v[0].host.as_deref(), Some("Plate +1"));
         assert_eq!(v[0].place, "Worn: Chest");
+        assert_eq!(v[0].kind, Some("focus"));
         assert!(v.iter().any(|e| e.name.starts_with("Runed") && e.host.is_none() && e.place == "Bank 3 (loose)"));
         assert!(v.iter().any(|e| e.name.starts_with("Minotaur") && e.place == "Augmentation storage"));
         assert_eq!(tidy_fx("click Reclaim Energy, focus Pet_Guide#Lesser_Elemental_Foci"), "click Reclaim Energy, focus Lesser Elemental Foci");

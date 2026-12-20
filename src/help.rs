@@ -229,6 +229,7 @@ impl App {
             Tab::Gear => ("What each loadout wears. Swap loadout in game, /who, then /outputfile inventory and it's recorded here.", "Inventory"),
             Tab::Potential => ("Motes and Fragments of Potential: what you've looted, how fast, where from, and the upgrades you've made.", "Motes"),
             Tab::Lockouts => ("Raid and instance lockouts. Weekly raids reset Tuesday 8 AM Pacific.", "Lockout"),
+            Tab::Crawls => ("Your Dungeon Crawls compared: experience, motes and loot per hour by zone and difficulty, near your level - plus your Reincarnation Token progress.", "session"),
             Tab::Tradeskills => ("Pick a tradeskill: what to make next at your skill using what you have, where to get the rest, and the classic skill-up route.", "Tradeskills"),
             Tab::Character => ("Your level, classes, experience, motes and gear - from your log (/who) and inventory export.", "Motes"),
             Tab::Factions => ("Your faction standings from /outputfile faction, plus changes seen in your log.", "faction"),

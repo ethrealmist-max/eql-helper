@@ -104,13 +104,13 @@ impl App {
     pub(crate) fn card<R>(ui: &mut egui::Ui, pal: &Palette, title: &str, col: Color32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
         egui::Frame::none()
             .fill(col.linear_multiply(0.06))
-            .stroke(egui::Stroke::new(1.0_f32, col.linear_multiply(0.45)))
+            .stroke(egui::Stroke::new(1.5_f32, col.linear_multiply(0.8)))
             .rounding(8.0)
             .inner_margin(egui::Margin::same(10.0))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(RichText::new(title).strong().size(15.0).color(col));
-                ui.add_space(4.0);
+                title_rule(ui, col);
                 let _ = pal;
                 add(ui)
             })
@@ -381,7 +381,12 @@ impl App {
                         if needs.is_empty() {
                             ui.label(RichText::new("Nothing for your quests in this zone.").color(pal.weak));
                         }
-                        for n in needs.iter().take(10) {
+                        for (i, n) in needs.iter().take(10).enumerate() {
+                            if i > 0 {
+                                ui.add_space(2.0);
+                                ui.separator();
+                            }
+                            // the item on its own line; how to get it and for which quest underneath, wrapping
                             ui.horizontal_wrapped(|ui| {
                                 this.item_icon(ui, &n.item, 18.0);
                                 if this.ent(ui, &n.item, sources::Ent::Item, RichText::new(&n.item).strong().color(pal.item)).on_hover_text("Click: open the quest that needs it").clicked() {
@@ -392,6 +397,9 @@ impl App {
                                 if n.count > 1 {
                                     ui.label(RichText::new(format!("×{}", n.count)).small());
                                 }
+                            });
+                            ui.horizontal_wrapped(|ui| {
+                                ui.add_space(24.0);
                                 if let Some(h) = n.how.first() {
                                     let (hi, hw) = icons::how(&h.how);
                                     ui.label(RichText::new(format!("{hi} {hw}{}", if h.mobs.is_empty() { "" } else { ":" })).small().color(pal.weak));

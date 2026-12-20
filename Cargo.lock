@@ -919,7 +919,7 @@ checksum = "483440db0b7993cf77a20314f08311dbe95675092405518c0677aa08c151a3ea"
 
 [[package]]
 name = "eql_quest_finder"
-version = "1.5.3"
+version = "1.6.0"
 dependencies = [
  "base64",
  "csv",
