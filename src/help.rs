@@ -229,6 +229,8 @@ impl App {
             Tab::Gear => ("What each loadout wears. Swap loadout in game, /who, then /outputfile inventory and it's recorded here.", "Inventory"),
             Tab::Potential => ("Motes and Fragments of Potential: what you've looted, how fast, where from, and the upgrades you've made.", "Motes"),
             Tab::Lockouts => ("Raid and instance lockouts. Weekly raids reset Tuesday 8 AM Pacific.", "Lockout"),
+            Tab::Reincarnation => ("Plan your reincarnations: every class to rank 3 in as few, cheap runs as possible, each with a trio that can heal and kill. Your history comes from your log (fix it with − / + if logging was off); race priorities, unlocks and what counts as healing are yours to change.", "Reincarnation"),
+            Tab::LogSearch => ("Search everything in your logs, archives too: what someone said, a mob, an item. Filter by chat type, who said it and when; click a line to read the lines around it. Coloured like your game's chat.", "Log search"),
             Tab::Crawls => ("Your Dungeon Crawls compared: experience, motes and loot per hour by zone and difficulty, near your level - plus your Reincarnation Token progress.", "session"),
             Tab::Tradeskills => ("Pick a tradeskill: what to make next at your skill using what you have, where to get the rest, and the classic skill-up route.", "Tradeskills"),
             Tab::Character => ("Your level, classes, experience, motes and gear - from your log (/who) and inventory export.", "Motes"),

@@ -440,6 +440,10 @@ impl App {
                     self.ui_potential(ui, pal);
                     return;
                 }
+                Tab::Reincarnation => {
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.ui_reincarnation(ui, &pal));
+                    return;
+                }
                 Tab::Gear => {
                     self.ui_gear(ui, pal);
                     return;
@@ -482,6 +486,10 @@ impl App {
                 }
                 Tab::Lockouts => {
                     self.ui_lockouts(ui, pal);
+                    return;
+                }
+                Tab::LogSearch => {
+                    self.ui_log_search(ui, &pal);
                     return;
                 }
                 Tab::Crawls => {

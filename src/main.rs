@@ -3,6 +3,8 @@
 
 mod ovwin;
 mod crawls;
+mod reincarnate;
+mod logsearch;
 mod wikislots;
 pub(crate) use icons::IconTip;
 mod exalts;
@@ -144,6 +146,8 @@ struct Settings {
     win: Option<WinPlace>,
     /// the right-hand panel's share of the window width, so it grows when you maximize
     side_frac: f32,
+    /// the reincarnation planner's choices (Character > Reincarnation)
+    reinc: reincarnate::ReincSettings,
     /// selling a quest item turns its alerts off
     mute_sold: bool,
     /// quest lines included in the leveling route (None = all Iksar class quests)
@@ -406,6 +410,7 @@ impl Default for Settings {
             text_scale: 1.0,
             win: None,
             side_frac: 0.27,
+            reinc: Default::default(),
             mute_sold: true,
             route_enabled: None,
             route_epics: Vec::new(),
@@ -750,6 +755,8 @@ struct App {
     log_char: Option<String>,
     /// the character and server of the log the Character pages read ("Aylia", "Freeport")
     char_file: Option<(String, String)>,
+    /// Home > Log search
+    lsearch: logsearch::State,
     /// looted since the last inventory scan (added on top of the scan's counts)
     loot_since_scan: HashMap<String, u32>,
     cl_on: [bool; 4],
@@ -942,6 +949,8 @@ enum Tab {
     Spares,
     Exalts,
     Crawls,
+    Reincarnation,
+    LogSearch,
     Potential,
     Gear,
     Fight,
@@ -968,10 +977,10 @@ enum Section {
 
 fn section_of(t: Tab) -> Section {
     match t {
-        Tab::Home | Tab::Session | Tab::Crawls | Tab::Patches => Section::Home,
+        Tab::Home | Tab::Session | Tab::Crawls | Tab::LogSearch | Tab::Patches => Section::Home,
         Tab::Quests | Tab::Trip | Tab::Checklist | Tab::Sky | Tab::Achievements => Section::Quests,
         Tab::Inventory | Tab::Spares | Tab::Exalts | Tab::History | Tab::Drops => Section::Items,
-        Tab::Character | Tab::Gear | Tab::Optimizer | Tab::Stacking | Tab::Potential | Tab::Factions | Tab::Tradeskills => Section::Character,
+        Tab::Character | Tab::Reincarnation | Tab::Gear | Tab::Optimizer | Tab::Stacking | Tab::Potential | Tab::Factions | Tab::Tradeskills => Section::Character,
         Tab::Fight | Tab::Fights | Tab::Kills | Tab::Spawns | Tab::Lockouts => Section::Combat,
         Tab::Map | Tab::Route | Tab::Timers => Section::World,
         Tab::Log => Section::Log,
@@ -1081,6 +1090,7 @@ impl App {
             loot_where: HashMap::new(),
             log_char: None,
             char_file: None,
+            lsearch: Default::default(),
             loot_since_scan: HashMap::new(),
             cl_on: [true; 4],
             cl_classes: HashSet::new(),

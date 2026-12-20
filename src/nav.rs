@@ -112,6 +112,7 @@ impl App {
             }
             Section::Character => {
                 self.sub_tab(ui, Tab::Character, "👤 Overview".into(), pal.violet);
+                self.sub_tab(ui, Tab::Reincarnation, "♻ Reincarnation".into(), pal.teal);
                 self.sub_tab(ui, Tab::Gear, format!("🎽 Gear Loadouts ({})", self.gear.snaps.len()), pal.reward);
                 self.sub_tab(ui, Tab::Optimizer, "⚖ Gear optimizer".into(), pal.amber);
                 self.sub_tab(ui, Tab::Stacking, "🔮 Buffs & stacking".into(), pal.violet);
@@ -144,6 +145,7 @@ impl App {
                 self.sub_tab(ui, Tab::Home, "🏠 At a glance".into(), pal.accent);
                 self.sub_tab(ui, Tab::Session, "⏱ This session".into(), pal.amber);
                 self.sub_tab(ui, Tab::Crawls, "🏰 Dungeon Crawls".into(), pal.reward);
+                self.sub_tab(ui, Tab::LogSearch, "📜 Log search".into(), pal.teal);
                 let un = self.patch.unread();
                 self.sub_tab(ui, Tab::Patches, if un > 0 { format!("📰 Patch notes ({un} new)") } else { "📰 Patch notes".into() }, pal.pink);
             }

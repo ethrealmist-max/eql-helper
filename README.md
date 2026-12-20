@@ -37,6 +37,9 @@ in the app for an explanation, or press **F1** for the full glossary.
 - **🏰 Dungeon Crawls** - your crawls compared by zone and difficulty: experience per hour (kills plus
   reward), kills to finish, average time, motes per hour, fragments and items per run, for runs near
   your level or all levels. Plus your Dungeon Crawler's Reincarnation Token progress.
+- **📜 Log search** - search every line of your logs, archived ones too: what someone said, a mob, an item.
+  Filter by chat type, who said it and when, click a line to read the lines around it. Coloured with your
+  own in-game chat colours.
 - **Patch notes** - the latest EQL patch notes, with new ones marked.
 - **Your game exports** - which `/outputfile` files the app has and how old they are, with one-click copy
   of each command.
@@ -60,6 +63,9 @@ in the app for an explanation, or press **F1** for the full glossary.
 
 ### 🧝 Character
 - Level, classes and experience per class trio (with a ✏ to correct it).
+- **♻ Reincarnation planner** - reads your reincarnations from your log and plans every class to rank 3 in
+  the fewest, cheapest runs, each with a trio that can heal and kill, then the races. Pick your own next
+  runs and it adjusts and warns you; race priorities, unlocks and healer rules are yours to set.
 - **Gear loadouts** and a **gear optimizer** - the best gear you own for your classes, slot by slot,
   scored with your own stat weights (tiers and Exaltations included).
 - **Buffs & spell stacking** - which of your spells got blocked or overwritten, and a checker that

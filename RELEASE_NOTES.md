@@ -1,3 +1,18 @@
+EQL Helper 1.7.0
+
+- New Character > Reincarnation planner. It reads your reincarnations from your log and plans the
+  rest: every class to rank 3 in as few, cheap runs as possible (classes at the same rank go
+  together so none slows the others), never past rank 3, each with a trio that can heal and kill.
+  Then, if you like, it keeps going for the races. Pick your own next runs and it adjusts the path,
+  warns you if a choice leaves classes that can't make a working trio or pushes one past rank 3,
+  and suggests other good trios. Race priorities start from a suggested order (damage and survival
+  first) and are yours to change; you can also mark what's locked, fix counts with - / +, and choose
+  whether Ranger and Beastlord heals count on their own.
+- New Home > Log search: search every line of your logs, archived ones too - what someone said, a
+  mob, an item. Filter by chat type, who said it, when, and which character. Click a line to read it
+  in the log with the lines around it. Lines are coloured with your own in-game chat colours
+  (from eqclient.ini).
+
 EQL Helper 1.6.1
 
 - The window title shows the character you're playing: name, level, classes and server

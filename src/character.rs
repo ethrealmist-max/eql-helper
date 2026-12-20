@@ -171,6 +171,9 @@ pub struct CharStats {
     pub sessions: Vec<crate::session::Session>,
     /// Dungeon Crawls, oldest first (see crawls.rs); the last may still be running
     pub crawls: Vec<crate::crawls::Crawl>,
+    /// reincarnation AA lines from the log: (time, is a class, name, rank) - see reincarnate.rs
+    #[serde(default)]
+    pub reinc: Vec<(i64, bool, String, u8)>,
     /// in a crawl now (entered its zone, not finished)
     pub in_crawl: bool,
     /// the Dungeon Crawler's Reincarnation Token: when this round started (0 = none going), tokens earned
@@ -225,6 +228,11 @@ impl CharStats {
     pub fn feed(&mut self, t: i64, body: &str) {
         self.session_line(t, body);
         self.crawl_line(t, body);
+        if body.starts_with("You have ") {
+            if let Some((is_class, name, rank)) = crate::reincarnate::aa_line(body) {
+                self.reinc.push((t, is_class, name, rank));
+            }
+        }
         // play time: count gaps under 10 minutes between lines
         if self.last_line > 0 {
             let gap = t - self.last_line;
@@ -639,7 +647,7 @@ struct ReadCache {
     stats: CharStats,
 }
 
-const CACHE_V: u32 = 9;
+const CACHE_V: u32 = 10;
 
 /// Like from_log, but remembers where it got to: archives are read once, and of the live
 /// log only the part written since last time. Anything unexpected (a file changed, shrank,
