@@ -179,6 +179,26 @@ pub fn entered_mode(zone_line: &str, at: i64, instances: &[Instance]) -> Option<
 pub struct Instance {
     pub zone: String,
     pub at: i64,
+    /// a raid instance (started at a voidling: "X - Solo is now available", or the game said
+    /// "this Raid instance", or a Plane): these don't use one of your instance charges
+    #[serde(default)]
+    pub raid: bool,
+    /// "You earned a refund of your instance charge." (e.g. finishing a Dungeon Crawl)
+    #[serde(default)]
+    pub refunded: bool,
+}
+
+impl Instance {
+    /// Did this one use up a charge?
+    pub fn used_charge(&self) -> bool {
+        !self.raid && !self.refunded
+    }
+}
+
+/// Raid-only zones in EQL: an instance of one is a raid instance.
+fn raid_only_zone(z: &str) -> bool {
+    let z = z.to_lowercase();
+    ["plane of hate", "plane of fear", "plane of sky"].iter().any(|p| z.contains(p))
 }
 
 #[derive(Serialize, Deserialize, Default, Clone, Debug)]
@@ -299,10 +319,43 @@ impl App {
             if self.lockouts.instances.iter().any(|i| i.at == at) {
                 return;
             }
-            self.lockouts.instances.push(Instance { zone: game::clean_zone(zone), at });
+            let zone = game::clean_zone(zone);
+            let raid = raid_only_zone(&zone);
+            self.lockouts.instances.push(Instance { zone, at, raid, refunded: false });
             let cut = history::now_secs() - 7 * 86400;
             self.lockouts.instances.retain(|i| i.at > cut);
             self.lockouts.save();
+            return;
+        }
+        // which kind of instance the newest one was, and refunds
+        if let Some(r) = body.strip_suffix(" is now available to you.") {
+            // "The Plane of Fear - Solo is now available to you." = a voidling (raid) instance
+            if let Some((_, mode)) = r.rsplit_once(" - ") {
+                if !mode.is_empty() {
+                    if let Some(i) = self.lockouts.instances.iter_mut().rev().find(|i| (at - i.at).abs() <= 30) {
+                        if !i.raid {
+                            i.raid = true;
+                            self.lockouts.save();
+                        }
+                    }
+                }
+            }
+            return;
+        }
+        if body.starts_with("You cannot leave this Raid instance") {
+            if let Some(i) = self.lockouts.instances.iter_mut().rev().find(|i| i.at <= at) {
+                if !i.raid {
+                    i.raid = true;
+                    self.lockouts.save();
+                }
+            }
+            return;
+        }
+        if body.starts_with("You earned a refund of your instance charge") {
+            if let Some(i) = self.lockouts.instances.iter_mut().rev().find(|i| i.at <= at && !i.raid && !i.refunded) {
+                i.refunded = true;
+                self.lockouts.save();
+            }
             return;
         }
         // lockout / expedition messages (kept so we learn EQL's wording)
@@ -604,14 +657,28 @@ impl App {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(&i.zone).strong());
                     ui.label(RichText::new(format!("created {}", ago(i.at))).small().color(pal.weak));
+                    if i.raid {
+                        ui.label(RichText::new("raid instance - no charge").small().color(pal.violet));
+                    } else if i.refunded {
+                        ui.label(RichText::new("charge refunded").small().color(pal.good));
+                    }
                     let end = i.at + HOUR;
                     if end > now {
                         ui.label(RichText::new(format!("1-hour instance timer: {} left", dur(end - now))).small().color(pal.amber));
                     }
                 });
             }
-            let today = recent.len();
-            ui.label(RichText::new(format!("{today} instance(s) in 24 hours, each uses a charge (you earn 1 per hour played, up to 2 stored).")).small().color(pal.weak));
+            let today = recent.iter().filter(|i| i.used_charge()).count();
+            let free = recent.len() - today;
+            ui.label(
+                RichText::new(format!(
+                    "{today} charge{} used in 24 hours{} (you earn 1 per hour played, up to 2 stored). Raid instances don't use a charge, and finishing a Dungeon Crawl refunds it.",
+                    if today == 1 { "" } else { "s" },
+                    if free > 0 { format!(", {free} instance{} free", if free == 1 { "" } else { "s" }) } else { String::new() }
+                ))
+                .small()
+                .color(pal.weak),
+            );
             ui.add_space(8.0);
 
             // ---- messages we've seen
@@ -675,7 +742,7 @@ mod mode_tests {
         assert_eq!(super::instance_mode("The Ruins of Sebilis - Solo 1 (Awakened).").as_deref(), Some("Solo"));
         assert_eq!(super::instance_mode("Chardok.").as_deref(), None);
         // instance door: no suffix, but we just saw "creating instance The Temple of Droga 686."
-        let inst = vec![super::Instance { zone: "The Temple of Droga".into(), at: 1000 }];
+        let inst = vec![super::Instance { zone: "The Temple of Droga".into(), at: 1000, raid: false, refunded: false }];
         assert_eq!(super::entered_mode("The Temple of Droga.", 1018, &inst).as_deref(), Some("Instance"));
         assert_eq!(super::entered_mode("The Temple of Droga.", 900, &inst).as_deref(), None); // walked in before
         assert_eq!(super::entered_mode("The Temple of Droga.", 5000, &inst).as_deref(), None); // later, open world
@@ -728,7 +795,7 @@ impl App {
                     self.zone_diff = game::split_zone(z).1;
                     continue;
                 }
-                if !(line.contains("] You have slain ") || line.contains(" has been slain by ") || line.contains(" creating instance ") || low.contains("lockout") || low.contains("expedition") || low.contains("replay timer")) {
+                if !(line.contains("] You have slain ") || line.contains(" has been slain by ") || line.contains(" creating instance ") || line.contains(" is now available to you.") || line.contains("] You cannot leave this Raid instance") || line.contains("] You earned a refund of your instance charge") || low.contains("lockout") || low.contains("expedition") || low.contains("replay timer")) {
                     continue;
                 }
                 if log_time(line).map(|t| t < since).unwrap_or(true) {
@@ -743,5 +810,18 @@ impl App {
         self.backfill = false;
         self.lockouts.save();
         n
+    }
+}
+
+#[cfg(test)]
+mod charge_tests {
+    use super::*;
+    #[test]
+    fn raid_and_refunded_instances_use_no_charge() {
+        let i = Instance { zone: "Befallen".into(), at: 0, raid: false, refunded: false };
+        assert!(i.used_charge());
+        assert!(!Instance { raid: true, ..i.clone() }.used_charge());
+        assert!(!Instance { refunded: true, ..i.clone() }.used_charge());
+        assert!(raid_only_zone("The Plane of Hate") && !raid_only_zone("Befallen"));
     }
 }

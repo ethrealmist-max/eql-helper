@@ -126,6 +126,13 @@ impl CharStats {
             s.kills += 1;
         } else if body.starts_with("You have been slain by ") || body == "You died." {
             s.deaths += 1;
+        } else if let Some(r) = body.strip_prefix("You received ").and_then(|r| r.strip_suffix(" from that item.")) {
+            // in EQL destroying an item sells it: "You received 20 platinum, 6 gold, 3 silver and 4 copper from that item."
+            let cp = coin(r);
+            s.coin += cp;
+            if let Some(l) = s.loot.iter_mut().rev().find(|l| l.went == "Destroyed") {
+                l.went = format!("Destroyed, sold for {}", crate::character::coin_txt(cp));
+            }
         } else if let Some(r) = body.strip_prefix("You receive ") {
             if r.contains(" from ") {
                 s.coin += coin(r.split(" from ").next().unwrap_or(""));
@@ -301,6 +308,8 @@ impl App {
                         ("💰", pal.reward)
                     } else if went.contains("ollection") {
                         ("💎", pal.accent)
+                    } else if went.starts_with("Destroyed, sold") {
+                        ("💰", pal.amber)
                     } else if went == "Destroyed" {
                         ("✖", pal.warn)
                     } else {
@@ -342,6 +351,18 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn destroying_sells_it() {
+        let mut c = CharStats::default();
+        c.feed(1000, "Welcome to EverQuest Legends!");
+        c.feed(1020, "You looted a Rusty Dagger from a goblin's corpse.");
+        c.feed(1030, "You successfully destroyed 1 Rusty Dagger.");
+        c.feed(1030, "You received 2 gold and 4 copper from that item.");
+        let s = c.sessions.last().unwrap();
+        assert_eq!(s.coin, 204);
+        assert!(s.loot.last().unwrap().went.starts_with("Destroyed, sold for"), "{}", s.loot.last().unwrap().went);
+    }
+
     #[test]
     fn counts_a_session() {
         let mut c = CharStats::default();
@@ -406,8 +427,8 @@ impl App {
                 share * 100.0
             ));
         });
-        egui::Grid::new("sess_crawls").num_columns(6).striped(true).spacing([14.0, 4.0]).show(ui, |ui| {
-            for h in ["When", "Crawl", "Took", "Kills to finish", "From kills", "Reward"] {
+        egui::Grid::new("sess_crawls").num_columns(8).striped(true).spacing([14.0, 4.0]).show(ui, |ui| {
+            for h in ["When", "Crawl", "Took", "Kills to finish", "From kills", "Reward", "Motes", "Fragments"] {
                 ui.label(RichText::new(h).small().strong());
             }
             ui.end_row();
@@ -429,6 +450,9 @@ impl App {
                     (None, Some(g)) => ui.label(RichText::new(format!("≈ {g:.0}%{extra}")).color(pal.reward)).on_hover_text("A guess - it's worked out properly at your next level-up on this loadout"),
                     _ => ui.label(RichText::new("-").small().color(pal.weak)),
                 };
+                let tip = "Looted inside the crawl, from the Reward Chest too";
+                ui.label(RichText::new(c.motes.to_string()).color(if c.motes > 0 { pal.reward } else { pal.weak })).on_hover_text(tip);
+                ui.label(RichText::new(c.frags.to_string()).color(if c.frags > 0 { pal.reward } else { pal.weak })).on_hover_text(tip);
                 ui.end_row();
             }
         });

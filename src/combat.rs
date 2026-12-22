@@ -100,6 +100,37 @@ pub struct Fight {
     /// the encounter it was part of (the encounter's start time); 0 = its own
     #[serde(default)]
     pub enc: i64,
+    /// second by second: (time, damage done, damage taken, healing) - for the graph
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tl: Vec<(i64, u32, u32, u32)>,
+}
+
+impl Fight {
+    /// Add to the graph: which = 0 damage done, 1 damage taken, 2 healing.
+    pub fn tick(&mut self, t: i64, which: usize, amt: u32) {
+        let i = match self.tl.iter().rposition(|x| x.0 == t) {
+            Some(i) => i,
+            None => {
+                // keep it in time order (lines arrive in order, so this is nearly always the end)
+                let pos = self.tl.iter().rposition(|x| x.0 < t).map(|p| p + 1).unwrap_or(0);
+                self.tl.insert(pos, (t, 0, 0, 0));
+                pos
+            }
+        };
+        let e = &mut self.tl[i];
+        match which {
+            0 => e.1 = e.1.saturating_add(amt),
+            1 => e.2 = e.2.saturating_add(amt),
+            _ => e.3 = e.3.saturating_add(amt),
+        }
+    }
+    fn absorb_tl(&mut self, o: &Fight) {
+        for &(t, a, b, c) in &o.tl {
+            self.tick(t, 0, a);
+            self.tick(t, 1, b);
+            self.tick(t, 2, c);
+        }
+    }
 }
 
 impl Who {
@@ -183,6 +214,7 @@ pub fn merged(fs: &[&Fight]) -> Fight {
         for (k, w) in &f.heals {
             m.heals.entry(k.clone()).or_default().absorb(w);
         }
+        m.absorb_tl(f);
         m.loot.extend(f.loot.iter().cloned());
         m.coin += f.coin;
         m.died |= f.died;
@@ -742,14 +774,22 @@ impl Combat {
                 }
                 if v == ME {
                     self.enemies.insert(key(&a));
-                    self.fight(&a, t).taken.entry(ME.into()).or_default().add(t, amt, &how, kind, crit);
+                    let f = self.fight(&a, t);
+                    f.taken.entry(ME.into()).or_default().add(t, amt, &how, kind, crit);
+                    f.tick(t, 1, amt);
                 } else if a == ME {
-                    self.fight(&v, t).dealt.entry(ME.into()).or_default().add(t, amt, &how, kind, crit);
+                    let f = self.fight(&v, t);
+                    f.dealt.entry(ME.into()).or_default().add(t, amt, &how, kind, crit);
+                    f.tick(t, 0, amt);
                 } else if self.is_enemy(&a) && !self.is_enemy(&v) {
                     // a mob hitting a group member (or their pet)
-                    self.fight(&a, t).taken.entry(v).or_default().add(t, amt, &how, kind, crit);
+                    let f = self.fight(&a, t);
+                    f.taken.entry(v).or_default().add(t, amt, &how, kind, crit);
+                    f.tick(t, 1, amt);
                 } else if !self.is_enemy(&a) && self.is_enemy(&v) {
-                    self.fight(&v, t).dealt.entry(a).or_default().add(t, amt, &how, kind, crit);
+                    let f = self.fight(&v, t);
+                    f.dealt.entry(a).or_default().add(t, amt, &how, kind, crit);
+                    f.tick(t, 0, amt);
                 }
                 // mob on mob, player on player: not ours
             }
@@ -768,9 +808,14 @@ impl Combat {
             }
             Event::Heal(h, target, amt, spell) => {
                 // to the fight that's going on (the most recent one); heals after a fight aren't part of it
+                // the graph shows your side's healing only (not mobs healing themselves)
+                let ours = !self.enemies.contains(&key(&h)) && !is_enemy_pet(&h);
                 if let Some(f) = self.active.iter_mut().filter(|_| self.enc != 0).max_by_key(|f| f.end) {
                     let label = if target == h { spell } else { format!("{spell} → {target}") };
                     f.heals.entry(h).or_default().add(t, amt, &label, "heal", false);
+                    if ours {
+                        f.tick(t, 2, amt);
+                    }
                     f.end = t;
                 }
             }
@@ -1228,6 +1273,8 @@ impl App {
             });
         }
         ui.add_space(4.0);
+        fight_graph(ui, pal, f, salt);
+        ui.add_space(4.0);
         ui.label(RichText::new("⚔ Damage done").strong().color(pal.reward));
         if f.dealt.is_empty() {
             ui.label(RichText::new("none").small().color(pal.weak));
@@ -1617,5 +1664,131 @@ impl App {
         let who = if fs.len() > 1 { format!("{} (+{} more)", fs[0].enemy, fs.len() - 1) } else { f.enemy.clone() };
         let state = if live { " · fighting".to_string() } else if f.killed { " · killed ✔".into() } else { " · ended".into() };
         Some((format!("⚔ {who} · {}s fight{state}", f.secs()), lines, bars))
+    }
+}
+
+
+/// Damage done, damage taken and healing over the fight, as lines. Hover to read a moment.
+pub fn fight_graph(ui: &mut egui::Ui, pal: &Palette, f: &Fight, salt: &str) {
+    if f.tl.len() < 2 {
+        return;
+    }
+    let t0 = f.tl.first().map(|x| x.0).unwrap_or(f.start).min(f.start.max(1));
+    let t1 = f.tl.last().map(|x| x.0).unwrap_or(f.end).max(f.end);
+    let span = (t1 - t0).max(1);
+    // buckets: 1s for short fights, wider for long ones (about 60 points across), shown as per second
+    let step = ((span as f64 / 60.0).ceil() as i64).max(1);
+    let n = (span / step + 1) as usize;
+    let mut v = vec![[0f32; 3]; n];
+    for &(t, a, b, c) in &f.tl {
+        let i = (((t - t0).max(0)) / step) as usize;
+        if let Some(x) = v.get_mut(i.min(n - 1)) {
+            x[0] += a as f32;
+            x[1] += b as f32;
+            x[2] += c as f32;
+        }
+    }
+    // a light 3-point smoothing so single big hits don't make spikes everywhere
+    let sm: Vec<[f32; 3]> = (0..n)
+        .map(|i| {
+            let mut o = [0f32; 3];
+            let mut w = 0.0;
+            for j in i.saturating_sub(1)..=(i + 1).min(n - 1) {
+                let k = if j == i { 2.0 } else { 1.0 };
+                for c in 0..3 {
+                    o[c] += v[j][c] * k;
+                }
+                w += k;
+            }
+            o.map(|x| x / w / step as f32)
+        })
+        .collect();
+    let max = sm.iter().flat_map(|x| x.iter().copied()).fold(1.0f32, f32::max);
+    let cols = [pal.amber, pal.warn, pal.teal];
+    let names = ["Damage done", "Damage taken", "Healing"];
+    let show: [bool; 3] = [true, sm.iter().any(|x| x[1] > 0.0), sm.iter().any(|x| x[2] > 0.0)];
+
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("📈 Over the fight").strong());
+        for k in 0..3 {
+            if show[k] {
+                // a colour swatch (the font has no line glyph)
+                let (r, _) = ui.allocate_exact_size(egui::vec2(16.0, 10.0), egui::Sense::hover());
+                ui.painter().line_segment([egui::pos2(r.left(), r.center().y), egui::pos2(r.right(), r.center().y)], egui::Stroke::new(3.0_f32, cols[k]));
+                ui.label(RichText::new(names[k]).small().color(cols[k]));
+            }
+        }
+        ui.label(RichText::new("(per second)").small().color(pal.weak));
+    });
+    let w = ui.available_width().min(900.0);
+    let h = 140.0;
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
+    let p = ui.painter_at(rect);
+    let left = 46.0;
+    let plot = egui::Rect::from_min_max(egui::pos2(rect.left() + left, rect.top() + 6.0), egui::pos2(rect.right() - 6.0, rect.bottom() - 18.0));
+    p.rect_filled(plot, 4.0, Color32::from_black_alpha(40));
+    // grid and scale
+    for g in 0..=2 {
+        let y = plot.bottom() - plot.height() * g as f32 / 2.0;
+        p.line_segment([egui::pos2(plot.left(), y), egui::pos2(plot.right(), y)], egui::Stroke::new(0.5_f32, pal.weak.linear_multiply(0.3)));
+        let val = max * g as f32 / 2.0;
+        p.text(egui::pos2(plot.left() - 4.0, y), egui::Align2::RIGHT_CENTER, short_num(val), egui::FontId::proportional(10.0), pal.weak);
+    }
+    let x_of = |i: usize| plot.left() + plot.width() * if n > 1 { i as f32 / (n - 1) as f32 } else { 0.0 };
+    let y_of = |val: f32| plot.bottom() - plot.height() * (val / max).clamp(0.0, 1.0);
+    for k in 0..3 {
+        if !show[k] {
+            continue;
+        }
+        let pts: Vec<egui::Pos2> = (0..n).map(|i| egui::pos2(x_of(i), y_of(sm[i][k]))).collect();
+        p.add(egui::Shape::line(pts, egui::Stroke::new(2.0_f32, cols[k])));
+    }
+    // time labels
+    p.text(egui::pos2(plot.left(), plot.bottom() + 2.0), egui::Align2::LEFT_TOP, "0s", egui::FontId::proportional(10.0), pal.weak);
+    p.text(egui::pos2(plot.right(), plot.bottom() + 2.0), egui::Align2::RIGHT_TOP, format!("{}s", span), egui::FontId::proportional(10.0), pal.weak);
+    // hover: a line and the numbers
+    if let Some(pos) = resp.hover_pos() {
+        if plot.contains(pos) {
+            let i = (((pos.x - plot.left()) / plot.width()) * (n.max(2) - 1) as f32).round().clamp(0.0, (n - 1) as f32) as usize;
+            let x = x_of(i);
+            p.line_segment([egui::pos2(x, plot.top()), egui::pos2(x, plot.bottom())], egui::Stroke::new(1.0_f32, pal.weak));
+            let mut txt = format!("{}s", i as i64 * step);
+            for k in 0..3 {
+                if show[k] {
+                    txt.push_str(&format!("\n{}: {}/s", names[k], short_num(sm[i][k])));
+                }
+            }
+            egui::show_tooltip_at_pointer(ui.ctx(), ui.layer_id(), egui::Id::new(("fgraph", salt)), |ui| {
+                ui.label(RichText::new(txt).small());
+            });
+        }
+    }
+}
+
+fn short_num(v: f32) -> String {
+    if v >= 10_000.0 {
+        format!("{:.0}k", v / 1000.0)
+    } else if v >= 1000.0 {
+        format!("{:.1}k", v / 1000.0)
+    } else {
+        format!("{v:.0}")
+    }
+}
+
+#[cfg(test)]
+mod graph_tests {
+    use super::*;
+    #[test]
+    fn timeline_ticks_and_merges() {
+        let mut f = Fight::default();
+        f.tick(10, 0, 100);
+        f.tick(10, 0, 50);
+        f.tick(12, 1, 30);
+        f.tick(11, 2, 20);
+        assert_eq!(f.tl, vec![(10, 150, 0, 0), (11, 0, 0, 20), (12, 0, 30, 0)]);
+        let mut g = Fight::default();
+        g.tick(11, 0, 5);
+        let m = merged(&[&f, &g]);
+        assert_eq!(m.tl.iter().find(|x| x.0 == 11).copied(), Some((11, 5, 0, 20)));
     }
 }

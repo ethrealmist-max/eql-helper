@@ -647,7 +647,7 @@ struct ReadCache {
     stats: CharStats,
 }
 
-const CACHE_V: u32 = 10;
+const CACHE_V: u32 = 11;
 
 /// Like from_log, but remembers where it got to: archives are read once, and of the live
 /// log only the part written since last time. Anything unexpected (a file changed, shrank,

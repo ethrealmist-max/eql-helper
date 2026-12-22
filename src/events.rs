@@ -285,6 +285,26 @@ impl App {
                         self.drops_dirty = true;
                     }
                 }
+                Ev::Shutdown(n) => {
+                    let now = history::now_secs();
+                    // old warnings (from before you logged in) don't matter
+                    if n.at + 60 >= now {
+                        let new = self.shutdown.as_ref().map(|o| o.what != n.what || (o.at - n.at).abs() > 90).unwrap_or(true);
+                        let mine = match &n.what {
+                            shutdown::What::Zone(z) => crate::game::clean_zone(self.current_zone.as_deref().unwrap_or("")).to_lowercase().contains(&z.to_lowercase()),
+                            _ => true,
+                        };
+                        if new && mine {
+                            let what = match &n.what {
+                                shutdown::What::Server => "The server is going down".to_string(),
+                                shutdown::What::ThisZone => "This zone is shutting down".to_string(),
+                                shutdown::What::Zone(z) => format!("{z} is restarting"),
+                            };
+                            alert::popup(format!("⏳ {what}"), format!("in {}", shutdown::countdown(n.at - now)));
+                        }
+                        self.shutdown = Some(n);
+                    }
+                }
                 Ev::Faction(f, h) => {
                     let e = self.fac_live.entry(f).or_insert((0, 0, 0, None));
                     match h {

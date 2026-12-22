@@ -89,6 +89,32 @@ impl App {
                 }
             }
         }
+        // server / zone going down: a countdown at the very top
+        if let Some(n) = self.shutdown.clone() {
+            let now = history::now_secs();
+            let left = n.at - now;
+            let mine = match &n.what {
+                crate::shutdown::What::Zone(z) => crate::game::clean_zone(self.current_zone.as_deref().unwrap_or("")).to_lowercase().contains(&z.to_lowercase()),
+                _ => true,
+            };
+            if left < -120 {
+                self.shutdown = None;
+            } else if mine {
+                let title = match &n.what {
+                    crate::shutdown::What::Server => "⏳ Server going down".to_string(),
+                    crate::shutdown::What::ThisZone => "⏳ This zone shuts down".to_string(),
+                    crate::shutdown::What::Zone(z) => format!("⏳ {z} restarting"),
+                };
+                let line = if left > 0 { format!("in {}", crate::shutdown::countdown(left)) } else { "now - camp or zone out".to_string() };
+                let col = if left <= 300 { pal.warn } else { pal.amber };
+                let mut lines = vec![(line, col)];
+                if left > 0 && left <= 300 && n.what == crate::shutdown::What::Server {
+                    lines.push(("camp somewhere safe".to_string(), egui::Color32::from_gray(210)));
+                }
+                sections.insert(0, hud::Section { title, col, lines, bars: vec![] });
+                ctx.request_repaint_after(std::time::Duration::from_millis(500));
+            }
+        }
         if self.settings.spell_timers {
             let sl = self.spell_lines();
             if !sl.is_empty() {

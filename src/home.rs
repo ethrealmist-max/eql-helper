@@ -588,12 +588,49 @@ impl App {
                 for id in shown.iter() {
                     let before = ui.min_rect().height();
                     card(id, ui, this, go, cp);
-                    if ui.min_rect().height() > before + 1.0 {
+                    let h = ui.min_rect().height() - before;
+                    // remember how tall each card was, to balance the columns next frame
+                    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(("home_card_h", id.as_str())), h));
+                    if h > 1.0 {
                         ui.add_space(8.0);
                     }
                 }
             };
-            let (lc, rc) = (self.settings.home_left.clone(), self.settings.home_right.clone());
+            let (mut lc, mut rc) = (self.settings.home_left.clone(), self.settings.home_right.clone());
+            if wide && self.settings.home_balance {
+                // keep your order (left and right taken in turn), but put each card in the shorter column
+                let mut order = Vec::new();
+                for i in 0..lc.len().max(rc.len()) {
+                    if let Some(x) = lc.get(i) {
+                        order.push(x.clone());
+                    }
+                    if let Some(x) = rc.get(i) {
+                        order.push(x.clone());
+                    }
+                }
+                let (mut hl, mut hr) = (0.0_f32, 0.0_f32);
+                let (mut nl, mut nr) = (Vec::new(), Vec::new());
+                for id in order {
+                    if self.settings.home_hidden.contains(&id) {
+                        continue;
+                    }
+                    let h: f32 = ui.ctx().data(|d| d.get_temp(egui::Id::new(("home_card_h", id.as_str())))).unwrap_or(160.0);
+                    if h <= 1.0 {
+                        // shows nothing right now
+                        nl.push(id);
+                        continue;
+                    }
+                    if hl <= hr {
+                        hl += h + 8.0;
+                        nl.push(id);
+                    } else {
+                        hr += h + 8.0;
+                        nr.push(id);
+                    }
+                }
+                lc = nl;
+                rc = nr;
+            }
             if wide {
                 ui.columns(2, |cols| {
                     column(&mut cols[0], self, lc, &mut go, &mut copied);
@@ -976,6 +1013,13 @@ impl App {
                     }
                 }
             });
+            if ui
+                .checkbox(&mut self.settings.home_balance, "Balance the columns automatically")
+                .on_hover_text("Keeps your order, but puts each card in whichever column is shorter so the two sides stay even. Off: the columns are exactly as you set them here.")
+                .changed()
+            {
+                changed = true;
+            }
             if ui.button("↺ Back to the default layout").clicked() {
                 self.settings.home_hidden.clear();
                 self.settings.home_left = ["tracked", "next", "classes"].iter().map(|s| s.to_string()).collect();

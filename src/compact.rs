@@ -31,6 +31,7 @@ impl App {
                 }
                 self.ui_attention_badge(ui);
             });
+            ui.horizontal(|ui| self.ui_shutdown_badge(ui));
             ui.add_space(4.0);
         });
         egui::CentralPanel::default().show(ctx, |ui| {

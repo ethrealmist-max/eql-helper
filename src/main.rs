@@ -5,6 +5,7 @@ mod ovwin;
 mod crawls;
 mod reincarnate;
 mod logsearch;
+mod shutdown;
 mod wikislots;
 pub(crate) use icons::IconTip;
 mod exalts;
@@ -281,6 +282,9 @@ struct Settings {
     home_left: Vec<String>,
     #[serde(default = "home_right_default")]
     home_right: Vec<String>,
+    /// Home: put each card in whichever column is shorter, so the two sides stay even
+    #[serde(default = "yes")]
+    home_balance: bool,
     /// tradeskill levels you typed in (the log's skill-ups raise these)
     #[serde(default)]
     ts_levels: BTreeMap<String, u32>,
@@ -468,6 +472,7 @@ impl Default for Settings {
             home_hidden: BTreeSet::new(),
             home_left: home_left_default(),
             home_right: home_right_default(),
+            home_balance: true,
             ts_levels: BTreeMap::new(),
             ts_focus: None,
             tray: false,
@@ -650,6 +655,8 @@ fn rows_for(inv: &InvRow, res: &LookupResult) -> Vec<Row> {
 
 enum Ev {
     Status(String),
+    /// a server / zone shutdown warning from the log
+    Shutdown(shutdown::Notice),
     UpdateChecked(Result<selfupdate::Release, String>),
     UpdateInstalled(Result<(), String>),
     Progress(usize, usize, String),
@@ -757,6 +764,8 @@ struct App {
     char_file: Option<(String, String)>,
     /// Home > Log search
     lsearch: logsearch::State,
+    /// the server or zone is going down: countdown in the overlay
+    shutdown: Option<shutdown::Notice>,
     /// looted since the last inventory scan (added on top of the scan's counts)
     loot_since_scan: HashMap<String, u32>,
     cl_on: [bool; 4],
@@ -1091,6 +1100,7 @@ impl App {
             log_char: None,
             char_file: None,
             lsearch: Default::default(),
+            shutdown: None,
             loot_since_scan: HashMap::new(),
             cl_on: [true; 4],
             cl_classes: HashSet::new(),
@@ -1752,8 +1762,13 @@ impl App {
                     if let Some((_, body)) = line.split_once("] ") {
                         // every line: the character record also keeps your play session going, spots loadout
                         // swaps (memorizing / singing), reads spell ranks off your casts and sees quest hand-ins
-                        let _ = body;
                         let _ = tx.send(Ev::CharLine(line.clone()));
+                        if body.contains("coming down") || body.contains("shut down in ") || body.contains("rolling restart") {
+                            if let Some(n) = shutdown::parse(body, lockouts::log_time(&line).unwrap_or_else(history::now_secs)) {
+                                let _ = tx.send(Ev::Shutdown(n));
+                                ctx.request_repaint();
+                            }
+                        }
                         if body.contains(" says, '") || body.contains(" tells you, '") || body.contains(" hands you ") || body.contains(" gives you ") {
                             let _ = tx.send(Ev::NpcLine(body.to_string()));
                         } else if !body.contains(" tells ") && !body.contains(" shouts, ") && !body.contains(" auctions, ") && !body.contains(" says out of character") {
@@ -1762,7 +1777,7 @@ impl App {
                     }
                     {
                         let low = line.to_lowercase();
-                        if line.contains("] You have slain ") || line.contains(" has been slain by ") || line.contains(" creating instance ") || low.contains("lockout") || low.contains("expedition") || low.contains("replay timer") {
+                        if line.contains("] You have slain ") || line.contains(" has been slain by ") || line.contains(" creating instance ") || line.contains(" is now available to you.") || line.contains("] You cannot leave this Raid instance") || line.contains("] You earned a refund of your instance charge") || low.contains("lockout") || low.contains("expedition") || low.contains("replay timer") {
                             let _ = tx.send(Ev::Lockout(line.clone()));
                         }
                     }

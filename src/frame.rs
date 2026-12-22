@@ -278,6 +278,8 @@ impl App {
                     if ui.add(egui::Button::new(RichText::new("🗕").size(16.0)).min_size(egui::vec2(32.0, 32.0))).on_hover_text("Compact mode: a small window with just this zone, next steps and warnings").clicked() {
                         self.set_compact(ctx, true);
                     }
+                    // to the left of the compact button: the server / zone going down
+                    self.ui_shutdown_badge(ui);
                 });
             });
             ui.add_space(3.0);

@@ -1,3 +1,17 @@
+EQL Helper 1.7.2
+
+- Overlay: a countdown when the server (or your zone) is going down, read from the game's
+  "Server coming down in N minutes" messages, with a pop-up when it starts. The main window
+  shows it too, in a box next to the compact-mode button (and in compact mode).
+- Fights: a graph of damage done, damage taken and healing over the fight (hover to read a moment).
+  Mobs healing themselves aren't counted in it.
+- Destroying an item in EQL sells it: the money now shows on that loot line and counts in your
+  session's coin.
+- Lockouts: raid instances no longer count as using an instance charge, and a refunded charge
+  (finishing a Dungeon Crawl) is shown as refunded.
+- This session: motes and fragments for each recent Dungeon Crawl.
+- Home: the two columns balance themselves (turn it off in Customize).
+
 EQL Helper 1.7.1
 
 - Reincarnation planner: as you pick your next run, it suggests classes that pair well. Pick a first
