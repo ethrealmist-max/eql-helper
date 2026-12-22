@@ -23,6 +23,9 @@ pub struct How {
     /// melee / spell / damage shield / damage over time / heal
     #[serde(default)]
     pub kind: String,
+    /// when each one landed and for how much (for the dots on the fight graph)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub at: Vec<(i64, u32)>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, Debug)]
@@ -52,6 +55,9 @@ impl Who {
         let h = self.how.entry(how.to_string()).or_default();
         h.dmg += amt as u64;
         h.hits += 1;
+        if h.at.len() < 5000 {
+            h.at.push((t, amt));
+        }
         h.max = h.max.max(amt);
         if crit {
             h.crits += 1;
@@ -146,6 +152,7 @@ impl Who {
         self.max = self.max.max(o.max);
         for (k, h) in &o.how {
             let e = self.how.entry(k.clone()).or_default();
+            e.at.extend(h.at.iter().copied());
             e.dmg += h.dmg;
             e.hits += h.hits;
             e.crits += h.crits;
@@ -1155,10 +1162,15 @@ impl App {
                 }
                 let is_pet = self.combat.owner(name).is_some();
                 let col = if name == ME { pal.reward } else if is_pet { pal.teal } else { pal.item };
-                if name == ME || is_pet || !name.contains(' ') {
-                    ui.label(RichText::new(self.who_label(name)).strong().color(col));
+                let who_resp = if name == ME || is_pet || !name.contains(' ') {
+                    ui.label(RichText::new(self.who_label(name)).strong().color(col))
                 } else {
-                    self.ent(ui, name, sources::Ent::Npc, RichText::new(name).strong().color(pal.orange));
+                    self.ent(ui, name, sources::Ent::Npc, RichText::new(name).strong().color(pal.orange))
+                };
+                if who_resp.hovered() {
+                    let mut all: Vec<(i64, u32)> = w.how.values().flat_map(|h| h.at.iter().copied()).collect();
+                    all.sort();
+                    graph_mark(ui, salt, &self.who_label(name), all);
                 }
                 let frac = w.dmg as f32 / total as f32;
                 ui.add(egui::ProgressBar::new(frac).desired_width(110.0).text(format!("{:.0}%", frac * 100.0)));
@@ -1181,14 +1193,18 @@ impl App {
                         ui.label("");
                         ui.horizontal(|ui| {
                             ui.add_space(14.0);
-                            ui.label(RichText::new(hn).color(match h.kind.as_str() {
-                                "spell" => pal.violet,
-                                "damage shield" => pal.teal,
-                                "damage over time" => pal.pink,
-                                "heal" => pal.good,
-                                _ => pal.weak,
-                            }))
-                            .on_hover_text(if h.kind.is_empty() { String::new() } else { h.kind.clone() });
+                            let r = ui
+                                .label(RichText::new(hn).color(match h.kind.as_str() {
+                                    "spell" => pal.violet,
+                                    "damage shield" => pal.teal,
+                                    "damage over time" => pal.pink,
+                                    "heal" => pal.good,
+                                    _ => pal.weak,
+                                }))
+                                .on_hover_text(if h.kind.is_empty() { "Shown as dots on the graph above".to_string() } else { format!("{} - shown as dots on the graph above", h.kind) });
+                            if r.hovered() {
+                                graph_mark(ui, salt, hn, h.at.clone());
+                            }
                         });
                         let f = h.dmg as f32 / wt as f32;
                         ui.add(egui::ProgressBar::new(f).desired_width(110.0).text(format!("{:.0}%", f * 100.0)));
@@ -1704,6 +1720,9 @@ pub fn fight_graph(ui: &mut egui::Ui, pal: &Palette, f: &Fight, salt: &str) {
         })
         .collect();
     let max = sm.iter().flat_map(|x| x.iter().copied()).fold(1.0f32, f32::max);
+    // what you're hovering in the tables below (set there last frame): its hits as dots
+    let mark_id = egui::Id::new(("fgraph_mark", salt));
+    let mark: Option<(usize, String, Vec<(i64, u32)>)> = ui.ctx().data_mut(|d| d.remove_temp(mark_id));
     let cols = [pal.amber, pal.warn, pal.teal];
     let names = ["Damage done", "Damage taken", "Healing"];
     let show: [bool; 3] = [true, sm.iter().any(|x| x[1] > 0.0), sm.iter().any(|x| x[2] > 0.0)];
@@ -1742,6 +1761,26 @@ pub fn fight_graph(ui: &mut egui::Ui, pal: &Palette, f: &Fight, salt: &str) {
         }
         let pts: Vec<egui::Pos2> = (0..n).map(|i| egui::pos2(x_of(i), y_of(sm[i][k]))).collect();
         p.add(egui::Shape::line(pts, egui::Stroke::new(2.0_f32, cols[k])));
+    }
+    // dots for the attack, spell or person you're hovering below
+    if let Some((series, name, hits)) = &mark {
+        let k = (*series).min(2);
+        let big = hits.iter().map(|h| h.1).max().unwrap_or(1).max(1) as f32;
+        for &(t, amt) in hits {
+            let i = (((t - t0).max(0)) / step) as usize;
+            let i = i.min(n - 1);
+            let c = egui::pos2(x_of(i), y_of(sm[i][k]));
+            let r = 3.0 + 4.0 * (amt as f32 / big).sqrt();
+            p.circle_filled(c, r, cols[k]);
+            p.circle_stroke(c, r, egui::Stroke::new(1.5_f32, Color32::WHITE));
+        }
+        let total: u64 = hits.iter().map(|h| h.1 as u64).sum();
+        // the name, top right, on a dark tag so it reads over the lines
+        let txt = format!("{name}: {} hit{}, {}", hits.len(), if hits.len() == 1 { "" } else { "s" }, short_num(total as f32));
+        let galley = p.layout_no_wrap(txt, egui::FontId::proportional(12.0), cols[k]);
+        let tag = egui::Rect::from_min_size(egui::pos2(plot.right() - galley.size().x - 14.0, plot.top() - 2.0), galley.size() + egui::vec2(10.0, 4.0));
+        p.rect_filled(tag, 4.0, Color32::from_black_alpha(200));
+        p.galley(tag.min + egui::vec2(5.0, 2.0), galley, cols[k]);
     }
     // time labels
     p.text(egui::pos2(plot.left(), plot.bottom() + 2.0), egui::Align2::LEFT_TOP, "0s", egui::FontId::proportional(10.0), pal.weak);
@@ -1791,4 +1830,17 @@ mod graph_tests {
         let m = merged(&[&f, &g]);
         assert_eq!(m.tl.iter().find(|x| x.0 == 11).copied(), Some((11, 5, 0, 20)));
     }
+}
+
+/// Hovering a row in a fight's tables: show its hits as dots on that fight's graph.
+/// `table_salt` is the fight's salt plus d (damage done), t (taken) or h (healing).
+fn graph_mark(ui: &egui::Ui, table_salt: &str, name: &str, hits: Vec<(i64, u32)>) {
+    let (fight, which) = table_salt.split_at(table_salt.len().saturating_sub(1));
+    let series = match which {
+        "t" => 1usize,
+        "h" => 2,
+        _ => 0,
+    };
+    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(("fgraph_mark", fight)), (series, name.to_string(), hits)));
+    ui.ctx().request_repaint();
 }

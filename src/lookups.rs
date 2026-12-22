@@ -87,6 +87,8 @@ pub enum Job {
     Stats(Vec<String>),
     /// spell slots for spells the game's spell file doesn't have, up to 40 pages in one request
     Slots(Vec<String>),
+    /// item effects from the EQL wiki, up to 40 item pages in one request
+    ItemsFx(Vec<String>),
 }
 
 pub enum Done {
@@ -96,6 +98,7 @@ pub enum Done {
     Hint(String, Hint),
     Stats(Vec<(String, optimizer::ItemStats)>),
     Slots(Vec<(String, Vec<(u8, String)>)>),
+    ItemsFx(Vec<(String, ItemFx)>),
 }
 
 fn path() -> PathBuf {
@@ -127,7 +130,7 @@ impl Lookups {
             Job::Spell(n, _) => self.spells.contains_key(&n.to_lowercase()),
             Job::SpellData => false,
             Job::Hint(k, _) => self.hints.contains_key(k),
-            Job::Stats(_) | Job::Slots(_) => false,
+            Job::Stats(_) | Job::Slots(_) | Job::ItemsFx(_) => false,
         };
         if !known && !self.queue.contains(&j) {
             self.queue.push_back(j);
@@ -372,6 +375,21 @@ fn run(job: Job) -> Done {
                 .collect();
             Done::Stats(out)
         }
+        Job::ItemsFx(names) => {
+            let pages = wiki_pages(&http, &names);
+            Done::ItemsFx(
+                names
+                    .into_iter()
+                    .map(|n| {
+                        let fx = match pages.get(&n.to_lowercase()) {
+                            Some(w) => ItemFx { fx: parse_wiki_item(w), src: "wiki".into(), t: now },
+                            None => ItemFx { fx: vec![], src: "none".into(), t: now },
+                        };
+                        (n, fx)
+                    })
+                    .collect(),
+            )
+        }
         Job::Slots(names) => {
             let pages = wiki_pages(&http, &names);
             // a spell with no page (or no slots) is remembered as empty, so it isn't asked for again
@@ -487,6 +505,11 @@ impl App {
             Done::Stats(v) => {
                 for (n, st) in v {
                     self.lookups.stats.insert(n.to_lowercase(), st);
+                }
+            }
+            Done::ItemsFx(v) => {
+                for (n, fx) in v {
+                    self.lookups.items.insert(item_base(&n).to_lowercase(), fx);
                 }
             }
             Done::Hint(k, h) => {

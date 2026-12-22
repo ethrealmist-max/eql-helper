@@ -1,3 +1,15 @@
+EQL Helper 1.7.3
+
+- Exaltations: search by an effect's name or by what it does - "spell haste", "life tap",
+  "burning affliction", "damage proc", "rune"... - or click one of the "What they do" chips.
+  Each effect shows what it does next to it.
+- Exaltations: a new "Not unlocked yet" list - effects in your levelled items that can't come out
+  yet, with the level that frees them (focus +1, click +2, worn +3, proc +4) and how many levels
+  to go. The search covers these too.
+- Fight graph: hover an attack or spell in the fight's tables (open a name with its arrow) and every
+  time it landed shows as a dot on the graph - bigger dots for bigger hits. Hover a name to see all
+  of their hits.
+
 EQL Helper 1.7.2
 
 - Overlay: a countdown when the server (or your zone) is going down, read from the game's
