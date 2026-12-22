@@ -1,3 +1,9 @@
+EQL Helper 1.7.4
+
+- Fight graph: hovering an attack or spell now puts a dot at the exact second of every hit (two in
+  the same second stack up, so each one shows) as a small dot, and fights from before the dots were added say so
+  instead of showing "0 hits".
+
 EQL Helper 1.7.3
 
 - Exaltations: search by an effect's name or by what it does - "spell haste", "life tap",

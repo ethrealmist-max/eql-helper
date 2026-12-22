@@ -1766,17 +1766,30 @@ pub fn fight_graph(ui: &mut egui::Ui, pal: &Palette, f: &Fight, salt: &str) {
     if let Some((series, name, hits)) = &mark {
         let k = (*series).min(2);
         let big = hits.iter().map(|h| h.1).max().unwrap_or(1).max(1) as f32;
+        // one dot per hit, at the exact second it landed, sitting on the line there;
+        // hits in the same second stack upward so every one shows
+        let mut same: std::collections::HashMap<i64, u32> = std::collections::HashMap::new();
         for &(t, amt) in hits {
-            let i = (((t - t0).max(0)) / step) as usize;
-            let i = i.min(n - 1);
-            let c = egui::pos2(x_of(i), y_of(sm[i][k]));
-            let r = 3.0 + 4.0 * (amt as f32 / big).sqrt();
+            let pos = ((t - t0).max(0) as f32 / step as f32).min((n - 1) as f32);
+            let (a, b) = (pos.floor() as usize, (pos.ceil() as usize).min(n - 1));
+            let f = pos - pos.floor();
+            let line = sm[a][k] * (1.0 - f) + sm[b][k] * f;
+            let x = plot.left() + plot.width() * if n > 1 { pos / (n - 1) as f32 } else { 0.0 };
+            let nth = same.entry(t).or_insert(0);
+            let c = egui::pos2(x, (y_of(line) - *nth as f32 * 5.0).max(plot.top() + 3.0));
+            *nth += 1;
+            let r = 1.8 + 1.4 * (amt as f32 / big).sqrt();
             p.circle_filled(c, r, cols[k]);
-            p.circle_stroke(c, r, egui::Stroke::new(1.5_f32, Color32::WHITE));
+            p.circle_stroke(c, r, egui::Stroke::new(1.0_f32, Color32::WHITE));
         }
         let total: u64 = hits.iter().map(|h| h.1 as u64).sum();
         // the name, top right, on a dark tag so it reads over the lines
-        let txt = format!("{name}: {} hit{}, {}", hits.len(), if hits.len() == 1 { "" } else { "s" }, short_num(total as f32));
+        let txt = if hits.is_empty() {
+            // fights saved before 1.7.3 have the graph but not each hit's time
+            format!("{name}: no hit times for this fight (it's from before the dots were added)")
+        } else {
+            format!("{name}: {} hit{}, {}", hits.len(), if hits.len() == 1 { "" } else { "s" }, short_num(total as f32))
+        };
         let galley = p.layout_no_wrap(txt, egui::FontId::proportional(12.0), cols[k]);
         let tag = egui::Rect::from_min_size(egui::pos2(plot.right() - galley.size().x - 14.0, plot.top() - 2.0), galley.size() + egui::vec2(10.0, 4.0));
         p.rect_filled(tag, 4.0, Color32::from_black_alpha(200));
