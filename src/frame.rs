@@ -159,6 +159,12 @@ impl App {
         self.apply_text_scale(ctx);
         self.track_window(ctx);
         self.update_title(ctx);
+        // once: rebuild the fight history from the logs so old fights get graphs and hit dots too
+        if !self.settings.fight_dots_built && !self.combat_ui.auto_tried && !self.combat.history.is_empty() && !self.combat_ui.rebuilding {
+            self.combat_ui.auto_tried = true;
+            self.status = "Adding graphs and hit dots to your past fights from your logs (in the background)...".into();
+            self.combat_rebuild(ctx);
+        }
         let pal = self.pal;
         self.ui_ignored_window(ctx);
         self.ui_cmdk(ctx, pal);

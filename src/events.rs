@@ -267,7 +267,15 @@ impl App {
                 }
                 Ev::CombatRebuilt(c) => {
                     let n = c.history.len();
+                    // fights that finished while the logs were being read stay
+                    let last = c.history.last().map(|f| f.end).unwrap_or(0);
+                    let newer: Vec<combat::Fight> = self.combat.history.iter().filter(|f| f.start > last).cloned().collect();
                     self.combat.history = c.history;
+                    self.combat.history.extend(newer);
+                    if !self.settings.fight_dots_built {
+                        self.settings.fight_dots_built = true;
+                        self.save_settings();
+                    }
                     self.combat.pet_owners.extend(c.pet_owners);
                     self.combat.replaced();
                     // keep your "count enemy pets" choices (encounters keep their ids across rebuilds)

@@ -1110,6 +1110,8 @@ pub struct CombatUi {
     pub named_only: bool,
     pub rebuilding: bool,
     pub saved: Option<Instant>,
+    /// this run already started the one-time rebuild that adds graphs and dots to old fights
+    pub auto_tried: bool,
 }
 
 pub fn num(n: u64) -> String {
@@ -1856,4 +1858,24 @@ fn graph_mark(ui: &egui::Ui, table_salt: &str, name: &str, hits: Vec<(i64, u32)>
     };
     ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(("fgraph_mark", fight)), (series, name.to_string(), hits)));
     ui.ctx().request_repaint();
+}
+
+#[cfg(test)]
+mod rebuild_check {
+    use super::*;
+    /// cargo test rebuild_real -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn rebuild_real() {
+        let dir = std::path::Path::new("/mnt/user-data/uploads/Everquest Legends/Logs");
+        let mut paths: Vec<PathBuf> = std::fs::read_dir(dir.join("archive")).unwrap().filter_map(|e| e.ok().map(|e| e.path())).collect();
+        paths.sort();
+        paths.push(dir.join("eqlog_Aylia_freeport.txt"));
+        let t = std::time::Instant::now();
+        let c = Combat::rebuild(&paths, "Aylia", 10);
+        let with_tl = c.history.iter().filter(|f| f.tl.len() >= 2).count();
+        let with_at = c.history.iter().filter(|f| f.dealt.values().any(|w| w.how.values().any(|h| !h.at.is_empty()))).count();
+        let bytes: usize = c.history.iter().map(|f| serde_json::to_string(f).unwrap().len()).sum();
+        println!("{} fights in {:?}; graph {with_tl}; dots {with_at}; {} MB", c.history.len(), t.elapsed(), bytes / 1_000_000);
+    }
 }

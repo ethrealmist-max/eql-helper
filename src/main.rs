@@ -282,6 +282,9 @@ struct Settings {
     home_left: Vec<String>,
     #[serde(default = "home_right_default")]
     home_right: Vec<String>,
+    /// the fight history has been rebuilt once with hit times (graphs and dots for old fights)
+    #[serde(default)]
+    fight_dots_built: bool,
     /// Home: put each card in whichever column is shorter, so the two sides stay even
     #[serde(default = "yes")]
     home_balance: bool,
@@ -473,6 +476,7 @@ impl Default for Settings {
             home_left: home_left_default(),
             home_right: home_right_default(),
             home_balance: true,
+            fight_dots_built: false,
             ts_levels: BTreeMap::new(),
             ts_focus: None,
             tray: false,

@@ -1,3 +1,9 @@
+EQL Helper 1.7.5
+
+- Your whole fight history gets graphs and hit dots: the first time you open this version, the app
+  rebuilds the history from your logs and archives once, in the background (about 10 seconds for
+  5,000+ fights), the same as the "Rebuild from my logs" button.
+
 EQL Helper 1.7.4
 
 - Fight graph: hovering an attack or spell now puts a dot at the exact second of every hit (two in
