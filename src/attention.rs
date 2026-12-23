@@ -4,6 +4,8 @@ use super::*;
 
 #[derive(Clone)]
 pub struct Attn {
+    /// what kind of notice it is (stays the same when its numbers change)
+    pub key: String,
     /// 2 = act now (you could lose an item), 1 = soon, 0 = tidy-up
     pub level: u8,
     pub icon: &'static str,
@@ -24,16 +26,16 @@ pub enum Fix {
 }
 
 impl App {
-    pub(crate) fn attention_items(&self) -> Vec<Attn> {
+    pub(crate) fn attention_all(&self) -> Vec<Attn> {
         let mut v: Vec<Attn> = Vec::new();
         let sp = self.setup_problems();
         if sp > 0 {
-            v.push(Attn { level: 1, icon: "🔧", title: format!("Setup isn't finished ({sp} thing(s) missing)"), detail: "Open the setup checklist - every line has a fix button".into(), fix: Fix::Setup });
+            v.push(Attn { key: "setup".into(),  level: 1, icon: "🔧", title: format!("Setup isn't finished ({sp} thing(s) missing)"), detail: "Open the setup checklist - every line has a fix button".into(), fix: Fix::Setup });
         }
         let lf = self.lf_conflicts();
         if !lf.is_empty() {
             let names: Vec<String> = lf.iter().take(4).map(|x| x.0.clone()).collect();
-            v.push(Attn {
+            v.push(Attn { key: "lootfilter".into(), 
                 level: 2,
                 icon: "⚠",
                 title: format!("Your loot filter would sell or skip {} quest item(s)", lf.len()),
@@ -43,7 +45,7 @@ impl App {
         }
         let fetch = self.all_fetches(true);
         if !fetch.is_empty() {
-            v.push(Attn {
+            v.push(Attn { key: "storage".into(), 
                 level: 1,
                 icon: "🏦",
                 title: format!("{} hand-in item(s) are in storage", fetch.len()),
@@ -52,19 +54,19 @@ impl App {
             });
         }
         if self.watching.is_none() {
-            v.push(Attn { level: 1, icon: "👁", title: "Not watching your log".into(), detail: "Loot, zones, sales and auto-scan only work while the log is watched".into(), fix: Fix::Watch });
+            v.push(Attn { key: "watch".into(),  level: 1, icon: "👁", title: "Not watching your log".into(), detail: "Loot, zones, sales and auto-scan only work while the log is watched".into(), fix: Fix::Watch });
         }
         match &self.scan_info {
-            None => v.push(Attn { level: 1, icon: "📦", title: "Inventory never scanned".into(), detail: "Type /outputfile inventory in game - it's picked up automatically".into(), fix: Fix::Copy("/outputfile inventory") }),
+            None => v.push(Attn { key: "scan_never".into(),  level: 1, icon: "📦", title: "Inventory never scanned".into(), detail: "Type /outputfile inventory in game - it's picked up automatically".into(), fix: Fix::Copy("/outputfile inventory") }),
             Some(si) => {
                 if self.new_inv_file && !self.busy {
-                    v.push(Attn { level: 1, icon: "📦", title: "New inventory file not scanned yet".into(), detail: "Scan it so check-offs and storage reminders are right".into(), fix: Fix::Scan });
+                    v.push(Attn { key: "scan_new".into(),  level: 1, icon: "📦", title: "New inventory file not scanned yet".into(), detail: "Scan it so check-offs and storage reminders are right".into(), fix: Fix::Scan });
                 } else if history::now_secs() - si.file_time > 2 * 86400 {
-                    v.push(Attn { level: 0, icon: "📦", title: format!("Inventory scan is {}", ago(si.file_time)), detail: "Type /outputfile inventory in game for a fresh one".into(), fix: Fix::Copy("/outputfile inventory") });
+                    v.push(Attn { key: "scan_old".into(),  level: 0, icon: "📦", title: format!("Inventory scan is {}", ago(si.file_time)), detail: "Type /outputfile inventory in game for a fresh one".into(), fix: Fix::Copy("/outputfile inventory") });
                 }
                 if !si.hoard || !si.depot {
                     let missing: Vec<&str> = [(!si.hoard).then_some("Dragon's Hoard"), (!si.depot).then_some("Tradeskill Depot")].into_iter().flatten().collect();
-                    v.push(Attn {
+                    v.push(Attn { key: "hoard".into(), 
                         level: 0,
                         icon: "🏦",
                         title: format!("{} not in your last scan", missing.join(" & ")),
@@ -77,15 +79,35 @@ impl App {
         for id in &self.settings.tracked {
             if let Some(q) = self.qdata.quests.iter().find(|q| &q.id == id) {
                 if let Some((n, lines)) = quests::looks_thin(q) {
-                    v.push(Attn { level: 0, icon: "📜", title: format!("{} may be incomplete", q.name), detail: format!("{n} steps here, its wiki checklist has {lines} - update quest data"), fix: Fix::Tab(Tab::Log) });
+                    v.push(Attn { key: format!("thin:{}", q.id), level: 0, icon: "📜", title: format!("{} may be incomplete", q.name), detail: format!("{n} steps here, its wiki checklist has {lines} - update quest data"), fix: Fix::Tab(Tab::Log) });
                 }
             }
         }
         if self.qd_busy {
-            v.push(Attn { level: 0, icon: "📥", title: "Updating quest data from the wiki...".into(), detail: "Pages your quests use were changed on the EQL wiki - rebuilding in the background".into(), fix: Fix::None });
+            v.push(Attn { key: "questdata".into(),  level: 0, icon: "📥", title: "Updating quest data from the wiki...".into(), detail: "Pages your quests use were changed on the EQL wiki - rebuilding in the background".into(), fix: Fix::None });
         }
         v.sort_by(|a, b| b.level.cmp(&a.level));
         v
+    }
+
+    /// Is this notice dismissed (until it changes) or put off (for 24 hours)?
+    pub(crate) fn attn_hidden(&self, a: &Attn) -> bool {
+        match self.settings.attn_hidden.get(&a.key) {
+            Some((until, sig)) => {
+                if *until > 0 {
+                    history::now_secs() < *until
+                } else {
+                    // dismissed: stays hidden until what it says changes
+                    *sig == attn_sig(a)
+                }
+            }
+            None => false,
+        }
+    }
+
+    /// The notices you haven't dismissed or put off.
+    pub(crate) fn attention_items(&self) -> Vec<Attn> {
+        self.attention_all().into_iter().filter(|a| !self.attn_hidden(a)).collect()
     }
 
     /// attention_items, worked out at most once a second (it's asked for every frame).
@@ -129,9 +151,16 @@ impl App {
             return;
         }
         let pal = self.pal;
-        let items = self.attention_items();
+        let all = self.attention_all();
+        let show_hidden: bool = ctx.data(|d| d.get_temp(egui::Id::new("attn_show_hidden"))).unwrap_or(false);
+        let hidden: Vec<Attn> = all.iter().filter(|a| self.attn_hidden(a)).cloned().collect();
+        let items: Vec<Attn> = all.iter().filter(|a| show_hidden || !self.attn_hidden(a)).cloned().collect();
         let mut open = true;
         let mut act: Option<Fix> = None;
+        // (key, Some(until) = put off until then / None = dismiss until it changes / unhide)
+        let mut hide: Option<(Attn, i64)> = None;
+        let mut unhide: Option<String> = None;
+        let mut toggle_hidden = false;
         egui::Window::new(RichText::new("🚨 Needs your attention").strong())
             .open(&mut open)
             .collapsible(false)
@@ -142,17 +171,28 @@ impl App {
                 if items.is_empty() {
                     ui.label(RichText::new("✔ Nothing right now").color(pal.good));
                 }
+                if !hidden.is_empty() {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(format!("{} dismissed or put off", hidden.len())).small().color(pal.weak));
+                        if ui.small_button(if show_hidden { "hide them" } else { "show them" }).clicked() {
+                            toggle_hidden = true;
+                        }
+                    });
+                }
                 for a in &items {
                     let col = match a.level {
                         2 => pal.warn,
                         1 => pal.amber,
                         _ => pal.weak,
                     };
+                    let is_hidden = self.attn_hidden(a);
+                    let col = if is_hidden { pal.weak } else { col };
                     egui::Frame::none().fill(col.linear_multiply(0.08)).stroke(egui::Stroke::new(1.0_f32, col.linear_multiply(0.6))).rounding(6.0).inner_margin(8.0).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(format!("{} {}", a.icon, a.title)).strong().color(col));
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+
                                 let fix = match &a.fix {
                                     Fix::Tab(_) => Some("Show me"),
                                     Fix::Copy(_) => Some("📋 Copy command"),
@@ -170,12 +210,40 @@ impl App {
                             });
                         });
                         self.linked_row(ui, &a.detail, |s| RichText::new(s).small());
+                        // dismiss / put off, on their own line so the title isn't squeezed
+                        ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 22.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if is_hidden {
+                                if ui.small_button("↩ Bring back").clicked() {
+                                    unhide = Some(a.key.clone());
+                                }
+                            } else {
+                                if ui.small_button("✖ Dismiss").on_hover_text("Hide it - it comes back only if it changes (e.g. a new item)").clicked() {
+                                    hide = Some((a.clone(), 0));
+                                }
+                                if ui.small_button("⏰ Remind me in 24h").clicked() {
+                                    hide = Some((a.clone(), history::now_secs() + 86400));
+                                }
+                            }
+                        });
                     });
                     ui.add_space(4.0);
                 }
             });
         if !open {
             self.attn_open = false;
+        }
+        if toggle_hidden {
+            ctx.data_mut(|d| d.insert_temp(egui::Id::new("attn_show_hidden"), !show_hidden));
+        }
+        if let Some((a, until)) = hide {
+            self.settings.attn_hidden.insert(a.key.clone(), (until, attn_sig(&a)));
+            *self.attn_cache.borrow_mut() = None;
+            self.save_settings();
+        }
+        if let Some(k) = unhide {
+            self.settings.attn_hidden.remove(&k);
+            *self.attn_cache.borrow_mut() = None;
+            self.save_settings();
         }
         match act {
             Some(Fix::Tab(t)) => {
@@ -196,6 +264,11 @@ impl App {
             _ => {}
         }
     }
+}
+
+/// What a notice says, so a dismissed one comes back when it changes (a new item, a new count).
+fn attn_sig(a: &Attn) -> String {
+    format!("{}|{}", a.title, a.detail)
 }
 
 fn lerp_col(a: Color32, b: Color32, t: f32) -> Color32 {

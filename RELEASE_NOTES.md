@@ -1,3 +1,8 @@
+EQL Helper 1.7.6
+
+- "Needs your attention": every notice has "Dismiss" (it comes back only if it changes, e.g. a new
+  item) and "Remind me in 24h". Dismissed ones can be shown and brought back from the top of the list.
+
 EQL Helper 1.7.5
 
 - Your whole fight history gets graphs and hit dots: the first time you open this version, the app

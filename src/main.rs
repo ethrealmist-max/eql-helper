@@ -282,6 +282,10 @@ struct Settings {
     home_left: Vec<String>,
     #[serde(default = "home_right_default")]
     home_right: Vec<String>,
+    /// "Needs your attention" notices you dismissed or put off: kind -> (put off until, 0 = until it
+    /// changes; what it said when dismissed)
+    #[serde(default)]
+    attn_hidden: std::collections::HashMap<String, (i64, String)>,
     /// the fight history has been rebuilt once with hit times (graphs and dots for old fights)
     #[serde(default)]
     fight_dots_built: bool,
@@ -477,6 +481,7 @@ impl Default for Settings {
             home_right: home_right_default(),
             home_balance: true,
             fight_dots_built: false,
+            attn_hidden: Default::default(),
             ts_levels: BTreeMap::new(),
             ts_focus: None,
             tray: false,
