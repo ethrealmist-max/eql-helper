@@ -226,7 +226,7 @@ impl App {
                     if ui.add_enabled(n > 0, egui::Button::new(RichText::new(format!("💾 Create merge file ({n} lines)")).strong())).clicked() {
                         write = true;
                     }
-                    if ui.button("Refresh").on_hover_text("Re-read your loot filter (after merging in game)").clicked() {
+                    if ui.button("🔄 Reload").on_hover_text("Re-read your loot filter (after merging in game)").clicked() {
                         if let Some(dir) = self.eq_dir() {
                             self.lf_refresh(&dir, true);
                         }

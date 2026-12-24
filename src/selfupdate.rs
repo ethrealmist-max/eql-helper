@@ -1,5 +1,5 @@
 //! Updates from GitHub Releases: the app asks GitHub for the newest release now and then, and if it's
-//! newer than this build it tells you. Nothing is downloaded or changed until you click Update now. Updating downloads the new .exe, swaps it in for this
+//! newer than this build it tells you. Nothing is downloaded or changed until you click Update EQL Helper now. Updating downloads the new .exe, swaps it in for this
 //! one (Windows lets a running .exe be renamed) and restarts. Settings and data live next to the exe,
 //! so they carry over. Nothing here touches the game.
 
@@ -183,7 +183,7 @@ impl App {
         let label = match (&self.upd_stage, self.update_available()) {
             (Stage::Ready, _) => Some("⬆ Restart to update".to_string()),
             (Stage::Downloading, _) => Some("⬆ Downloading...".to_string()),
-            (_, Some(r)) => Some(format!("⬆ Update to {}", r.tag)),
+            (_, Some(r)) => Some(format!("⬆ Update EQL Helper to {}", r.tag)),
             _ => None,
         };
         if let Some(l) = label {
@@ -197,7 +197,7 @@ impl App {
     /// Settings: the Updates box.
     pub(crate) fn ui_updates(&mut self, ui: &mut egui::Ui, pal: &Palette) {
         let ctx = ui.ctx().clone();
-        group_box(ui, pal, "⬆ Updates", pal.good, |ui| {
+        group_box(ui, pal, "⬆ Update EQL Helper", pal.good, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(format!("You have version {VERSION}")).strong());
                 ui.label(RichText::new(format!("· from github.com/{REPO}")).small().color(pal.weak));
@@ -207,7 +207,7 @@ impl App {
                 self.settings.update_check = on;
                 self.save_settings();
             }
-            ui.label(RichText::new("New versions are never installed without you: the app only tells you, and nothing changes until you click Update now.").small().color(pal.weak));
+            ui.label(RichText::new("New versions are never installed without you: the app only tells you, and nothing changes until you click Update EQL Helper now.").small().color(pal.weak));
             match self.upd_stage.clone() {
                 Stage::Checking => {
                     ui.horizontal(|ui| {
@@ -247,7 +247,7 @@ impl App {
                         });
                     }
                     ui.horizontal_wrapped(|ui| {
-                        if self.upd_stage != Stage::Ready && self.upd_stage != Stage::Downloading && ui.button(RichText::new("⬆ Update now").strong()).clicked() {
+                        if self.upd_stage != Stage::Ready && self.upd_stage != Stage::Downloading && ui.button(RichText::new("⬆ Update EQL Helper now").strong()).clicked() {
                             self.update_install(&ctx);
                         }
                         if !r.page.is_empty() && ui.small_button("See it on GitHub").clicked() {

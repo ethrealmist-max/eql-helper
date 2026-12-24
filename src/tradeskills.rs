@@ -587,7 +587,7 @@ impl App {
                             ui.horizontal_wrapped(|ui| {
                                 ui.add_space(28.0);
                                 ui.label(RichText::new(format!("💰 For 20 combines: {}{}", need.join(", "), if p.cost > 0 { format!("  (≈ {})", coin(p.cost * 20)) } else { String::new() })).small().color(pal.amber));
-                                if ui.small_button("📋 copy").clicked() {
+                                if ui.small_button("📋 Copy").clicked() {
                                     ui.ctx().copy_text(format!("{} x20: {}", r.name, need.join(", ")));
                                 }
                             });

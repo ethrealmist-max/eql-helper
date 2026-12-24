@@ -338,7 +338,7 @@ impl App {
                         }).map(|q| q.id.clone()).collect();
                         changed = true;
                     }
-                    if ui.small_button("clear").clicked() {
+                    if ui.small_button("✖ Clear").clicked() {
                         self.settings.trip.clear();
                         changed = true;
                     }

@@ -299,77 +299,26 @@ impl App {
                     this.ui_exports_card(ui, &pal);
                 }
                 "problems" => {
-                let lf = this.memo("lf_conflicts", 1000, |a| a.lf_conflicts());
-                let fetch = this.memo("all_fetches", 1000, |a| a.all_fetches(true));
-                let stale = match &this.scan_info {
-                    None => Some("Inventory never scanned - quest check-offs and storage reminders need it.".to_string()),
-                    Some(si) => {
-                        let age = history::now_secs() - si.file_time.max(1);
-                        let mut v = Vec::new();
-                        if age > 2 * 86400 {
-                            v.push(format!("Inventory file is {} old.", ago(si.file_time).trim_end_matches(" ago")));
+                // a short summary; the full list with fixes is the 🚨 window (one place for every warning)
+                let items = this.attention_cached();
+                let n = items.iter().filter(|a| a.level > 0).count();
+                let col = if items.iter().any(|a| a.level == 2) { pal.warn } else if n > 0 { pal.amber } else { pal.good };
+                Self::card(ui, &pal, &if items.is_empty() { "✔ No problems".to_string() } else { format!("⚠ Needs your attention ({})", items.len()) }, col, |ui| {
+                    if items.is_empty() {
+                        ui.label(RichText::new("Setup, loot filter, storage and inventory all look fine.").color(pal.weak));
+                        return;
+                    }
+                    for a in items.iter().take(5) {
+                        let c = match a.level { 2 => pal.warn, 1 => pal.amber, _ => pal.weak };
+                        if ui.add(egui::Label::new(RichText::new(format!("{} {}", a.icon, a.title)).small().color(c)).sense(egui::Sense::click())).on_hover_text(&a.detail).clicked() {
+                            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("open_attn"), true));
                         }
-                        if !si.hoard || !si.depot {
-                            v.push("Dragon's Hoard / Tradeskill Depot not in the last scan - open them in game before /outputfile inventory.".to_string());
-                        }
-                        (!v.is_empty()).then(|| v.join(" "))
                     }
-                };
-                let n = lf.len() + fetch.len() + stale.is_some() as usize;
-                let col = if lf.is_empty() && fetch.is_empty() { if stale.is_some() { pal.amber } else { pal.good } } else { pal.warn };
-                Self::card(ui, &pal, &if n == 0 { "✔ No problems".to_string() } else { format!("⚠ Problems ({n})") }, col, |ui| {
-                    if n == 0 {
-                        ui.label(RichText::new("Loot filter, storage and inventory all look fine.").color(pal.weak));
+                    if items.len() > 5 {
+                        ui.label(RichText::new(format!("+{} more", items.len() - 5)).small().color(pal.weak));
                     }
-                    if let Some(s) = &stale {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(RichText::new("📦").color(pal.amber)).icon_tip("📦");
-                            if ui.add(egui::Label::new(RichText::new(s).small()).sense(egui::Sense::click())).on_hover_text("Click: your inventory").clicked() {
-                                *go = Some(Jump::Tab(Tab::Inventory));
-                            }
-                            if ui.small_button("📋 /outputfile inventory").clicked() {
-                                *cp = Some("/outputfile inventory".into());
-                            }
-                        });
-                    }
-                    for (item, w, qs) in lf.iter().take(8) {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(RichText::new("⚠").color(pal.warn)).icon_tip("⚠");
-                            if this.ent(ui, item, sources::Ent::Item, RichText::new(item).strong().color(pal.item)).on_hover_text("Click: open the quest that needs it").clicked() {
-                                if let Some(qi) = qs.first().and_then(|qn| this.quest_index(qn)) {
-                                    *go = Some(Jump::Quest(qi));
-                                }
-                            }
-                            ui.label(RichText::new(w.trim_start_matches("⚠ ")).small().color(pal.warn));
-                            for qn in qs {
-                                this.quest_link(ui, &pal, qn, RichText::new(qn).small().color(pal.weak));
-                            }
-                        });
-                    }
-                    if !lf.is_empty() && ui.button(RichText::new("📋 Make a loot filter merge file to fix these").color(pal.good)).clicked() {
-                        this.lfm_request.set(true);
-                    }
-                    if lf.len() > 8 {
-                        ui.label(RichText::new(format!("+{} more loot filter items (Quests tab)", lf.len() - 8)).small().color(pal.weak));
-                    }
-                    for f in fetch.iter().take(8) {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(RichText::new("🏦").color(pal.amber)).icon_tip("🏦");
-                            if this.ent(ui, &f.item, sources::Ent::Item, RichText::new(&f.item).strong().color(pal.item)).on_hover_text("Click: find it in your inventory").clicked() {
-                                *go = Some(Jump::Item(f.item.clone()));
-                            }
-                            ui.label(RichText::new(format!("from {}", f.from.join(", "))).small().color(pal.amber));
-                            ui.label(RichText::new("->").small().color(pal.weak));
-                            if let Some(n) = &f.npc {
-                                this.ent(ui, n, sources::Ent::Npc, RichText::new(n).small().color(pal.weak));
-                            }
-                            if let Some(z) = &f.zone {
-                                if this.ent(ui, z, sources::Ent::Zone, RichText::new(format!("in {z}")).small().color(pal.weak)).on_hover_text("Click: open the map").clicked() {
-                                    *go = Some(Jump::Zone(z.clone()));
-                                }
-                            }
-                            this.quest_link(ui, &pal, &f.quest, RichText::new(&f.quest).small().color(class_color(&f.class, &pal, night)));
-                        });
+                    if ui.button(RichText::new("Open the list and fix them").color(pal.accent)).clicked() {
+                        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("open_attn"), true));
                     }
                 });
                 ui.add_space(8.0);
@@ -742,7 +691,7 @@ impl App {
             ("Named spawn timers / respawns", Tab::Spawns, "⏱"),
             ("Raid lockouts / instances", Tab::Lockouts, "⏳"),
             ("Zone map", Tab::Map, "📍"),
-            ("Leveling route", Tab::Route, "🧭"),
+            ("Leveling route", Tab::Route, "🗺"),
             ("Game time & timers", Tab::Timers, "⏰"),
             ("Settings, backups & log", Tab::Log, "⚙"),
         ];

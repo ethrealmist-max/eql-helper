@@ -427,18 +427,26 @@ impl App {
                 share * 100.0
             ));
         });
-        egui::Grid::new("sess_crawls").num_columns(8).striped(true).spacing([14.0, 4.0]).show(ui, |ui| {
-            for h in ["When", "Crawl", "Took", "Kills to finish", "From kills", "Reward", "Motes", "Fragments"] {
-                ui.label(RichText::new(h).small().strong());
+        // narrow window: "from kills" goes into the crawl name's hover
+        let slim = ui.available_width() < 900.0;
+        egui::Grid::new("sess_crawls").num_columns(if slim { 7 } else { 8 }).striped(true).spacing([14.0, 4.0]).show(ui, |ui| {
+            let hdr: &[&str] = if slim { &["When", "Crawl", "Took", "Kills to finish", "Reward", "Motes", "Fragments"] } else { &["When", "Crawl", "Took", "Kills to finish", "From kills", "Reward", "Motes", "Fragments"] };
+            for h in hdr {
+                ui.label(RichText::new(*h).small().strong());
             }
             ui.end_row();
             for c in &list {
                 ui.label(RichText::new(ago(if c.end > 0 { c.end } else { c.start })).small().color(pal.weak));
-                ui.label(RichText::new(format!("{} {} ({})", c.zone, c.tier, c.kind)).color(pal.item));
+                let r = ui.label(RichText::new(format!("{} {} ({})", c.zone, c.tier, c.kind)).color(pal.item));
+                if slim {
+                    r.on_hover_text(format!("Experience from kills: {:.1}%", c.kill_xp));
+                }
                 let took = if c.end > 0 { c.end - c.start } else { history::now_secs() - c.start };
                 ui.label(RichText::new(if c.end > 0 { format!("{} min", took / 60) } else { "in progress".into() }).small());
                 ui.label(RichText::new(if c.end > 0 { c.kills.to_string() } else { format!("{} so far", c.kills) }).small()).on_hover_text("Kills from zoning in until \"You have completed the Dungeon Crawl\"");
-                ui.label(RichText::new(format!("{:.1}%", c.kill_xp)).small());
+                if !slim {
+                    ui.label(RichText::new(format!("{:.1}%", c.kill_xp)).small());
+                }
                 let extra = match (c.levels, c.aa) {
                     (0, 0) => String::new(),
                     (l, 0) => format!(" (+{l} level{})", if l == 1 { "" } else { "s" }),

@@ -217,7 +217,7 @@ impl App {
                 self.save_settings();
                 let name = a.to.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                 self.status = format!("Log archived: {} -> {} ({name}). Your log is empty again and carries on as you play.", mb(a.bytes), mb(a.gz));
-                self.toast(ToastKind::Info, "🗜", "Log archived".into(), vec![format!("{} squeezed to {} in Logs\\archive", mb(a.bytes), mb(a.gz))]);
+                self.toast(ToastKind::Info, "🗄", "Log archived".into(), vec![format!("{} squeezed to {} in Logs\\archive", mb(a.bytes), mb(a.gz))]);
             }
             Err(ArchiveErr::InUse) => {
                 if !self.settings.archive_pending || !quiet {
@@ -255,7 +255,7 @@ impl App {
     }
 
     pub(crate) fn ui_log_archive(&mut self, ui: &mut egui::Ui, pal: &Palette) {
-        group_box(ui, pal, "🗜 Log archive", pal.teal, |ui| {
+        group_box(ui, pal, "🗄 Log archive", pal.teal, |ui| {
             let Some(log) = self.archive_target() else {
                 ui.label(RichText::new("No log file found yet.").color(pal.weak));
                 return;
@@ -276,7 +276,7 @@ impl App {
                         self.settings.archive_pending = false;
                         self.save_settings();
                     }
-                } else if ui.button("🗜 Archive my log now").on_hover_text("Works while you play - the log is copied, checked, then emptied and the game keeps writing to it").clicked() {
+                } else if ui.button("🗄 Archive my log now").on_hover_text("Works while you play - the log is copied, checked, then emptied and the game keeps writing to it").clicked() {
                     self.archive_log(false);
                 }
             });

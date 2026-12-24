@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// How long a status-bar message stays before it clears (seconds).
+const STATUS_SECS: f64 = 60.0;
+
 impl App {
     pub(crate) fn update_inner(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let prof = std::env::var_os("EQLH_PROF").is_some();
@@ -168,6 +171,9 @@ impl App {
         let pal = self.pal;
         self.ui_ignored_window(ctx);
         self.ui_cmdk(ctx, pal);
+        if ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::new("open_attn"))).unwrap_or(false) {
+            self.attn_open = true;
+        }
         self.ui_attention_window(ctx);
         self.ui_setup_window(ctx);
         self.ui_pin_window(ctx);
@@ -197,21 +203,22 @@ impl App {
             //   3. game time, zone and timers
             ui.horizontal_top(|ui| {
             {
+                // a smaller picture: the header is two rows now
                 let t = header_figure(ctx);
-                let h = 108.0;
+                let h = 78.0;
                 let w = h * t.size()[0] as f32 / t.size()[1].max(1) as f32;
                 ui.add(egui::Image::new(egui::load::SizedTexture::new(t.id(), egui::vec2(w, h))));
             }
-            egui::Frame::none().inner_margin(egui::Margin { left: 2.0, right: 12.0, top: 0.0, bottom: 0.0 }).show(ui, |ui| {
+            egui::Frame::none().inner_margin(egui::Margin { left: 2.0, right: 10.0, top: 0.0, bottom: 0.0 }).show(ui, |ui| {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = -6.0;
-                    ui.add_space(20.0);
-                    ui.label(RichText::new("EQL").strong().size(32.0).color(pal.item));
-                    ui.label(RichText::new("Helper").strong().size(22.0).color(pal.quest));
+                    ui.add_space(14.0);
+                    ui.label(RichText::new("EQL").strong().size(26.0).color(pal.item));
+                    ui.label(RichText::new("Helper").strong().size(18.0).color(pal.quest));
                 });
             });
             ui.vertical(|ui| {
-            // row 1
+            // row 1: back / forward, the sections, and the tool buttons on the right
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 let (nb, nf) = (!self.nav_back.is_empty(), !self.nav_fwd.is_empty());
@@ -221,6 +228,7 @@ impl App {
                 if ui.add_enabled(nf, egui::Button::new(RichText::new("▶").size(14.0)).min_size(egui::vec2(24.0, 32.0))).on_hover_text("Forward (mouse forward button, Alt+→)").clicked() {
                     self.nav_go(false);
                 }
+                ui.add_space(6.0);
                 ui.spacing_mut().item_spacing.x = 6.0;
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let mut picked: Option<String> = None;
@@ -273,11 +281,6 @@ impl App {
                     if ui.add(egui::Button::new(RichText::new("❓").size(16.0)).min_size(egui::vec2(32.0, 32.0))).on_hover_text("Help & glossary (F1): what TAKP, ZAM, /way, motes... mean").clicked() {
                         self.help_open = !self.help_open;
                     }
-                    if ui.add(egui::Button::new(RichText::new("🔍").size(16.0)).min_size(egui::vec2(32.0, 32.0))).on_hover_text("Search everything (Ctrl+K)").clicked() {
-                        self.cmdk_open = true;
-                        self.cmdk_focus = true;
-                        self.cmdk_sel = 0;
-                    }
                     self.ui_attention_badge(ui);
                     self.ui_update_badge(ui);
                     self.ui_char_picker(ui);
@@ -286,11 +289,8 @@ impl App {
                     }
                     // to the left of the compact button: the server / zone going down
                     self.ui_shutdown_badge(ui);
-                });
-            });
-            ui.add_space(3.0);
-            // row 2
-            ui.horizontal(|ui| {
+                    // the sections fill what's left, from the left
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 let (qd, qt, _) = self.bar_counts();
                 let conflicts = self.bar_counts().2;
                 let cur = section_of(self.tab);
@@ -329,10 +329,23 @@ impl App {
                         self.set_tab(first);
                     }
                 }
+                    });
+                });
             });
             ui.add_space(3.0);
-            // row 3
-            self.ui_clock_strip(ui, pal);
+            // row 2: game time, zone and timers, and the search box
+            ui.horizontal(|ui| {
+                let search_w = 230.0_f32.min(ui.available_width() * 0.25);
+                ui.allocate_ui_with_layout(egui::vec2(ui.available_width() - search_w - 8.0, 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    self.ui_clock_strip(ui, pal);
+                });
+                let b = egui::Button::new(RichText::new("🔍 Search everything...   Ctrl+K").color(pal.weak)).min_size(egui::vec2(search_w, 30.0)).rounding(15.0);
+                if ui.add(b).on_hover_text("Quests, items, NPCs, zones, spells, screens - everything in the app (Ctrl+K)").clicked() {
+                    self.cmdk_open = true;
+                    self.cmdk_focus = true;
+                    self.cmdk_sel = 0;
+                }
+            });
             });
             });
             ui.add_space(4.0);
@@ -345,7 +358,24 @@ impl App {
                 if let Some((d, t)) = self.progress {
                     ui.add(egui::ProgressBar::new(d as f32 / t.max(1) as f32).desired_width(200.0).show_percentage());
                 }
-                ui.label(&self.status);
+                // a message clears itself a minute after it last changed, unless something is still running
+                let now = ui.input(|i| i.time);
+                let seen: Option<(String, f64)> = ui.ctx().data(|d| d.get_temp(egui::Id::new("status_seen")));
+                let since = match seen {
+                    Some((m, t)) if m == self.status => t,
+                    _ => {
+                        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("status_seen"), (self.status.clone(), now)));
+                        now
+                    }
+                };
+                let age = now - since;
+                if self.busy || self.progress.is_some() || age < STATUS_SECS {
+                    let fade = if self.busy || self.progress.is_some() { 1.0 } else { (1.0 - ((age - (STATUS_SECS - 10.0)) / 10.0).clamp(0.0, 1.0)) as f32 };
+                    ui.label(RichText::new(&self.status).color(ui.visuals().text_color().gamma_multiply(fade.max(0.25))));
+                    if !self.status.is_empty() && !self.busy {
+                        ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+                    }
+                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.add(egui::Label::new(RichText::new(format!("v{}", selfupdate::VERSION)).small().color(pal.weak)).sense(egui::Sense::click())).on_hover_text("What's new in this version").clicked() {
                         self.whatsnew_open = true;
@@ -559,7 +589,7 @@ impl App {
                         let ctx = ui.ctx().clone();
                         self.copy_command(&ctx, "/outputfile inventory");
                     }
-                    ui.label("2.  Make sure your EverQuest Legends folder is set (Log & settings).");
+                    ui.label("2.  Make sure your EverQuest Legends folder is set (Settings > Setup & folders).");
                     ui.label("3.  Click Scan inventory above.");
                     ui.add_space(8.0);
                     ui.label(RichText::new("To catch quest items as they drop: type /log on in game, then click Start watching log (top right).").weak());

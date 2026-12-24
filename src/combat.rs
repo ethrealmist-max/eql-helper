@@ -112,6 +112,28 @@ pub struct Fight {
 }
 
 impl Fight {
+    /// Healing split into your side's and the enemies' (mobs healing themselves or each other).
+    /// Your side = you, anyone who hit the mobs or was hit by them, and pets of those.
+    pub fn split_heals(&self) -> (BTreeMap<String, Who>, BTreeMap<String, Who>) {
+        let ours = |k: &str| {
+            k == ME
+                // a player: one capitalised word (a group cleric who only healed still counts)
+                || (!k.contains(' ') && k.chars().next().map(|c| c.is_uppercase()).unwrap_or(false))
+                || self.dealt.contains_key(k)
+                || self.taken.contains_key(k)
+                || pet_owner(k).map(|o| o == ME || self.dealt.contains_key(o) || self.taken.contains_key(o)).unwrap_or(false)
+        };
+        let (mut a, mut b) = (BTreeMap::new(), BTreeMap::new());
+        for (k, w) in &self.heals {
+            if ours(k) && !k.eq_ignore_ascii_case(&self.enemy) {
+                a.insert(k.clone(), w.clone());
+            } else {
+                b.insert(k.clone(), w.clone());
+            }
+        }
+        (a, b)
+    }
+
     /// Add to the graph: which = 0 damage done, 1 damage taken, 2 healing.
     pub fn tick(&mut self, t: i64, which: usize, amt: u32) {
         let i = match self.tl.iter().rposition(|x| x.0 == t) {
@@ -316,6 +338,18 @@ pub fn is_enemy_pet(name: &str) -> bool {
     }
     // "a goblin`s pet" kind of names, when the owner isn't a player
     (name.contains("`s ") || name.contains("'s ")) && pet_owner(name).is_none() && (l.ends_with("pet") || l.ends_with("familiar") || l.ends_with("servant"))
+}
+
+/// How many ordinary fights the history keeps (the newest).
+pub const KEEP_FIGHTS: usize = 500;
+/// How many fights from named or raid encounters it keeps.
+pub const KEEP_SPECIAL: usize = 5000;
+
+/// A named mob or a raid boss (from the EQL wiki's raid list).
+pub fn is_special(enemy: &str) -> bool {
+    static RAIDS: std::sync::OnceLock<HashSet<String>> = std::sync::OnceLock::new();
+    let raids = RAIDS.get_or_init(|| crate::lockouts::parse_raids(crate::lockouts::BUILTIN_RAIDS).into_iter().map(|r| r.name.to_lowercase()).collect());
+    is_named(enemy) || raids.contains(&enemy.trim().to_lowercase())
 }
 
 /// A named mob: every word capitalised and no "a"/"an" in front ("Grachnist the Destroyer", "Tolapumj").
@@ -573,6 +607,7 @@ impl Combat {
             c.pet_owners = r.pet_owners;
             c.history.extend(r.fights);
         }
+        c.prune();
         c
     }
 
@@ -688,10 +723,8 @@ impl Combat {
         // only keep real fights
         if f.total() > 0 || (f.killed && f.killer == ME) || !f.taken.is_empty() {
             self.history.push(f);
-            if self.history.len() > 6000 {
-                self.history.drain(..500);
-                self.saved_n = self.saved_n.saturating_sub(500);
-                self.rewrite = true;
+            if self.history.len() > KEEP_FIGHTS + KEEP_SPECIAL || self.history.len() % 100 == 0 {
+                self.prune();
             }
         }
         self.rev += 1;
@@ -728,6 +761,38 @@ impl Combat {
         if quiet > gap || (self.active.is_empty() && quiet >= 2) {
             self.end_encounter();
         }
+    }
+
+    /// Keep the newest 500 ordinary fights, and up to 5000 named or raid encounters (every fight
+    /// in an encounter with a named mob or a raid boss counts as that encounter).
+    pub fn prune(&mut self) {
+        let special: HashSet<i64> = self.history.iter().filter(|f| is_special(&f.enemy)).map(|f| if f.enc != 0 { f.enc } else { f.start }).collect();
+        let is_sp = |f: &Fight| special.contains(&if f.enc != 0 { f.enc } else { f.start });
+        let (mut ord, mut sp) = (0usize, 0usize);
+        let mut keep = vec![false; self.history.len()];
+        for (i, f) in self.history.iter().enumerate().rev() {
+            if is_sp(f) {
+                if sp < KEEP_SPECIAL {
+                    sp += 1;
+                    keep[i] = true;
+                }
+            } else if ord < KEEP_FIGHTS {
+                ord += 1;
+                keep[i] = true;
+            }
+        }
+        if keep.iter().all(|k| *k) {
+            return;
+        }
+        let mut i = 0;
+        self.history.retain(|_| {
+            let k = keep[i];
+            i += 1;
+            k
+        });
+        self.saved_n = 0;
+        self.rewrite = true;
+        self.dirty = true;
     }
 
     /// The fights of the encounter going on, or of the last one: (fights, still going?)
@@ -878,6 +943,7 @@ impl Combat {
             }
         }
         c.end_encounter();
+        c.prune();
         c
     }
 }
@@ -1148,8 +1214,12 @@ impl App {
         let total: u64 = rows.values().map(|w| w.dmg).sum::<u64>().max(1);
         let mut v: Vec<(&String, &Who)> = rows.iter().collect();
         v.sort_by(|a, b| b.1.dmg.cmp(&a.1.dmg));
+        // in a narrow pane, drop the crit / missed columns (they're in the name's hover instead) and shorten the bars
+        let slim = ui.available_width() < 640.0;
+        let bar_w = if slim { 64.0 } else { 110.0 };
+        let full = !heal && !slim;
         egui::Grid::new(format!("ct_{salt}")).striped(true).spacing([12.0, 3.0]).show(ui, |ui| {
-            let hdr: &[&str] = if heal { &["", "Healer", "", "Healed", "Per sec", "Heals", "Biggest"] } else { &["", "Who", "", "Damage", "DPS", "Hits", "Crit", "Biggest", "Missed"] };
+            let hdr: &[&str] = if heal { &["", "Healer", "", "Healed", "Per sec", "Heals", "Biggest"] } else if slim { &["", "Who", "", "Damage", "DPS", "Hits", "Biggest"] } else { &["", "Who", "", "Damage", "DPS", "Hits", "Crit", "Biggest", "Missed"] };
             for h in hdr {
                 ui.label(RichText::new(*h).small().strong().color(pal.weak));
             }
@@ -1169,21 +1239,22 @@ impl App {
                 } else {
                     self.ent(ui, name, sources::Ent::Npc, RichText::new(name).strong().color(pal.orange))
                 };
+                let who_resp = if slim && !heal { who_resp.on_hover_text(format!("Crit {} · missed {}", pct(w.crits, w.hits), pct(w.misses, w.hits + w.misses))) } else { who_resp };
                 if who_resp.hovered() {
                     let mut all: Vec<(i64, u32)> = w.how.values().flat_map(|h| h.at.iter().copied()).collect();
                     all.sort();
                     graph_mark(ui, salt, &self.who_label(name), all);
                 }
                 let frac = w.dmg as f32 / total as f32;
-                ui.add(egui::ProgressBar::new(frac).desired_width(110.0).text(format!("{:.0}%", frac * 100.0)));
+                ui.add(egui::ProgressBar::new(frac).desired_width(bar_w).text(format!("{:.0}%", frac * 100.0)));
                 ui.label(RichText::new(num(w.dmg)).strong());
                 ui.label(format!("{:.0}", w.dmg as f64 / secs.max(1) as f64));
                 ui.label(w.hits.to_string());
-                if !heal {
+                if full {
                     ui.label(pct(w.crits, w.hits));
                 }
                 ui.label(num(w.max as u64));
-                if !heal {
+                if full {
                     ui.label(pct(w.misses, w.hits + w.misses));
                 }
                 ui.end_row();
@@ -1209,15 +1280,15 @@ impl App {
                             }
                         });
                         let f = h.dmg as f32 / wt as f32;
-                        ui.add(egui::ProgressBar::new(f).desired_width(110.0).text(format!("{:.0}%", f * 100.0)));
+                        ui.add(egui::ProgressBar::new(f).desired_width(bar_w).text(format!("{:.0}%", f * 100.0)));
                         ui.label(num(h.dmg));
                         ui.label(RichText::new(if h.hits > 0 { format!("avg {}", h.dmg / h.hits as u64) } else { "-".into() }).small().color(pal.weak));
                         ui.label(h.hits.to_string());
-                        if !heal {
+                        if full {
                             ui.label(pct(h.crits, h.hits));
                         }
                         ui.label(num(h.max as u64));
-                        if !heal {
+                        if full {
                             ui.label(pct(h.misses, h.hits + h.misses));
                         }
                         ui.end_row();
@@ -1274,7 +1345,7 @@ impl App {
                 ui.label(RichText::new(format!("· everyone: {} · {:.0} DPS · you did {:.0}%", num(total), f.dps(total), mine as f64 * 100.0 / total.max(1) as f64)).color(pal.item));
             }
             ui.label(RichText::new(format!("· you took {}", num(f.taken_by_me()))).color(pal.warn));
-            let healed: u64 = f.heals.values().map(|w| w.dmg).sum();
+            let healed: u64 = f.split_heals().0.values().map(|w| w.dmg).sum();
             if healed > 0 {
                 ui.label(RichText::new(format!("· healing {}", num(healed))).color(pal.good));
             }
@@ -1306,10 +1377,20 @@ impl App {
         } else {
             self.combat_table(ui, pal, &format!("{salt}t"), &f.taken, f.secs(), false);
         }
-        if !f.heals.is_empty() {
+        let (our_heals, enemy_heals) = f.split_heals();
+        if !our_heals.is_empty() {
             ui.add_space(4.0);
             ui.label(RichText::new("✚ Healing").strong().color(pal.good));
-            self.combat_table(ui, pal, &format!("{salt}h"), &f.heals, f.secs(), true);
+            self.combat_table(ui, pal, &format!("{salt}h"), &our_heals, f.secs(), true);
+        }
+        if !enemy_heals.is_empty() {
+            let txt = enemy_heals.iter().map(|(k, w)| format!("{k} {}", num(w.dmg))).collect::<Vec<_>>().join(", ");
+            let tip = enemy_heals
+                .iter()
+                .flat_map(|(k, w)| w.how.iter().map(move |(sp, h)| format!("{k}: {sp} x{} = {}", h.hits, num(h.dmg))))
+                .collect::<Vec<_>>()
+                .join("\n");
+            ui.label(RichText::new(format!("Enemies healed: {txt}")).small().color(pal.weak)).on_hover_text(tip);
         }
         ui.label(RichText::new("Click the arrow next to a name for every attack and spell. Hover a coloured name for its kind (melee, spell, damage shield, damage over time).").small().color(pal.weak));
     }
@@ -1532,14 +1613,11 @@ impl App {
                             ui.horizontal(|ui| {
                                 ui.label(RichText::new(if f.died { "💀" } else if f.killed { "✔" } else { "·" }).color(if f.died { pal.warn } else if f.killed { pal.good } else { pal.weak }));
                                 let named = fs.iter().any(|x| is_named(&x.enemy));
-                                ui.label(RichText::new(&f.enemy).strong().color(if named { pal.reward } else { pal.orange }));
                                 ui.label(RichText::new(format!("{}s", f.secs())).small().color(pal.weak));
+                                ui.add(egui::Label::new(RichText::new(&f.enemy).strong().color(if named { pal.reward } else { pal.orange })).truncate()).on_hover_text(&f.enemy);
                             });
-                            ui.label(
-                                RichText::new(format!("{} · {} · you {} ({:.0} DPS){} · took {}", ago(f.end), f.zone, num(f.mine()), f.dps(f.mine()), if f.total() > f.mine() { format!(" of {}", num(f.total())) } else { String::new() }, num(f.taken_by_me())))
-                                    .small()
-                                    .color(pal.weak),
-                            );
+                            let line = format!("{} · {} · you {} ({:.0} DPS){} · took {}", ago(f.end), f.zone, num(f.mine()), f.dps(f.mine()), if f.total() > f.mine() { format!(" of {}", num(f.total())) } else { String::new() }, num(f.taken_by_me()));
+                            ui.add(egui::Label::new(RichText::new(&line).small().color(pal.weak)).truncate()).on_hover_text(&line);
                         });
                     })
                     .response
@@ -1677,7 +1755,7 @@ impl App {
         if v.len() > 1 {
             lines.push((format!("Everyone: {} damage · {:.0} DPS", num(f.total()), f.dps(f.total())), Color32::from_gray(200)));
         }
-        let healed: u64 = f.heals.values().map(|w| w.dmg).sum();
+        let healed: u64 = f.split_heals().0.values().map(|w| w.dmg).sum();
         lines.push((format!("Damage you took: {}{}", num(f.taken_by_me()), if healed > 0 { format!(" · Healing: {}", num(healed)) } else { String::new() }), Color32::from_gray(170)));
         let who = if fs.len() > 1 { format!("{} (+{} more)", fs[0].enemy, fs.len() - 1) } else { f.enemy.clone() };
         let state = if live { " · fighting".to_string() } else if f.killed { " · killed ✔".into() } else { " · ended".into() };
@@ -1876,6 +1954,51 @@ mod rebuild_check {
         let with_tl = c.history.iter().filter(|f| f.tl.len() >= 2).count();
         let with_at = c.history.iter().filter(|f| f.dealt.values().any(|w| w.how.values().any(|h| !h.at.is_empty()))).count();
         let bytes: usize = c.history.iter().map(|f| serde_json::to_string(f).unwrap().len()).sum();
-        println!("{} fights in {:?}; graph {with_tl}; dots {with_at}; {} MB", c.history.len(), t.elapsed(), bytes / 1_000_000);
+        let sp = c.history.iter().filter(|f| is_special(&f.enemy)).count();
+        println!("{} fights in {:?}; graph {with_tl}; dots {with_at}; {} MB; named/raid fights {sp}", c.history.len(), t.elapsed(), bytes / 1_000_000);
+    }
+}
+
+#[cfg(test)]
+mod prune_tests {
+    use super::*;
+    #[test]
+    fn keeps_500_ordinary_and_named_encounters() {
+        let mut c = Combat::default();
+        for i in 0..1200i64 {
+            // every 10th encounter is a named one, with an ordinary add in it
+            let enc = (i + 1) * 100;
+            if i % 10 == 0 {
+                c.history.push(Fight { enemy: "Lord Bob".into(), start: enc, end: enc + 5, enc, ..Default::default() });
+                c.history.push(Fight { enemy: "a guard".into(), start: enc + 1, end: enc + 6, enc, ..Default::default() });
+            } else {
+                c.history.push(Fight { enemy: "a rat".into(), start: enc, end: enc + 5, enc, ..Default::default() });
+            }
+        }
+        c.prune();
+        let named_enc = c.history.iter().filter(|f| f.enemy == "Lord Bob").count();
+        let ordinary = c.history.iter().filter(|f| f.enemy == "a rat").count();
+        assert_eq!(named_enc, 120, "every named encounter kept");
+        assert_eq!(c.history.iter().filter(|f| f.enemy == "a guard").count(), 120, "adds in a named encounter kept");
+        assert_eq!(ordinary, 500);
+        // newest kept
+        assert_eq!(c.history.last().unwrap().start, 1200 * 100);
+    }
+}
+
+#[cfg(test)]
+mod heal_split_tests {
+    use super::*;
+    #[test]
+    fn mob_self_heals_go_to_enemies() {
+        let mut f = Fight { enemy: "a goblin warrior".into(), ..Default::default() };
+        f.dealt.entry(ME.into()).or_default().add(1, 10, "slash", "melee", false);
+        f.heals.entry(ME.into()).or_default().add(2, 50, "Lifetap", "heal", false);
+        f.heals.entry("a goblin warrior".into()).or_default().add(3, 120, "Light Healing", "heal", false);
+        f.heals.entry("a goblin shaman".into()).or_default().add(3, 80, "Light Healing", "heal", false);
+        f.heals.entry("Jenartik".into()).or_default().add(3, 300, "Greater Healing", "heal", false);
+        let (ours, theirs) = f.split_heals();
+        assert_eq!(ours.len(), 2, "you and the group cleric");
+        assert_eq!(theirs.len(), 2);
     }
 }

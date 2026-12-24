@@ -147,7 +147,7 @@ impl App {
                         te.request_focus();
                         self.help_focus = false;
                     }
-                    if !self.help_topic.is_empty() && ui.small_button("✖ clear").clicked() {
+                    if !self.help_topic.is_empty() && ui.small_button("✖ Clear").clicked() {
                         self.help_topic.clear();
                     }
                 });
@@ -206,10 +206,19 @@ impl App {
     }
 }
 
+/// How many times a screen's tip shows before it hides itself.
+pub const TIP_VIEWS: u32 = 5;
+
 impl App {
     /// One line under the tabs saying what this screen is for, with a "?" into the glossary.
     pub(crate) fn screen_help(&mut self, ui: &mut egui::Ui) {
         if !self.settings.tips {
+            return;
+        }
+        // each screen's tip shows the first few times you open it, then gets out of the way
+        // (the ❓ button at the top always has the full help)
+        let key = format!("{:?}", self.tab);
+        if self.settings.tip_views.get(&key).copied().unwrap_or(0) > TIP_VIEWS {
             return;
         }
         let (t, topic) = match self.tab {
@@ -239,12 +248,16 @@ impl App {
             Tab::Timers => ("Norrath time and alarms for day/night spawns.", "Timers"),
             Tab::Checklist => ("The community quest checklist.", "Checklist"),
             Tab::Log => ("Settings. Start with the setup checklist - every line has a fix button.", "Settings"),
+            Tab::Spares => ("Quest items you hold that no quest of yours still needs: safe to sell, destroy or give away.", "Inventory"),
+            Tab::Exalts => ("Your Exaltations and the effects still locked in your items. Search by name or by what it does (spell haste, life tap...).", "Exaltation"),
+            Tab::History => ("Every quest item you've looted, when and from what.", "Inventory"),
+            Tab::Sky => ("Plane of Sky: the islands, keys and the class tests, with what you have.", "Sky"),
             _ => ("Quest items you're holding: which quest uses each, who to give it to. Right-click an item for the wiki and other sources.", "Inventory"),
         };
         let pal = self.pal;
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(format!("💡 {t}")).small().color(pal.weak));
-            if ui.add(egui::Button::new(RichText::new("❓ what does everything mean?").small().color(pal.accent)).frame(false)).clicked() {
+            if ui.add(egui::Button::new(RichText::new("❓ more").small().color(pal.accent)).frame(false)).on_hover_text("Help for this screen, and what everything means (also the ❓ button at the top)").clicked() {
                 // everything listed, this screen's entry highlighted; the search box starts empty
                 self.help_topic.clear();
                 self.help_jump = Some(topic.to_string());
@@ -252,7 +265,11 @@ impl App {
                 self.help_focus = true;
                 self.help_open = true;
             }
-            if ui.add(egui::Button::new(RichText::new("hide tips").small().color(pal.weak)).frame(false)).on_hover_text("Turn back on in Settings").clicked() {
+            if ui.add(egui::Button::new(RichText::new("✖").small().color(pal.weak)).frame(false)).on_hover_text("Hide this screen's tip").clicked() {
+                self.settings.tip_views.insert(key.clone(), TIP_VIEWS + 1);
+                self.save_settings();
+            }
+            if ui.add(egui::Button::new(RichText::new("hide all tips").small().color(pal.weak)).frame(false)).on_hover_text("Turn back on in Settings > Display").clicked() {
                 self.settings.tips = false;
                 self.save_settings();
             }
@@ -276,9 +293,11 @@ impl App {
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                    // just this version's notes; earlier versions folded away below
+                    let (latest, earlier) = release_sections(include_str!("../RELEASE_NOTES.md"));
                     // a bullet's wrapped lines start with two spaces: join them back up
                     let mut paras: Vec<String> = Vec::new();
-                    for l in include_str!("../RELEASE_NOTES.md").lines().skip(1) {
+                    for l in latest.lines().skip(1) {
                         if l.starts_with("  ") && !l.trim().is_empty() {
                             if let Some(last) = paras.last_mut() {
                                 last.push(' ');
@@ -300,6 +319,19 @@ impl App {
                             ui.label(RichText::new(t).strong());
                         }
                     }
+                    if !earlier.trim().is_empty() {
+                        ui.add_space(6.0);
+                        egui::CollapsingHeader::new(RichText::new("Earlier versions").small().color(pal.weak)).id_salt("whatsnew_earlier").show(ui, |ui| {
+                            for l in earlier.lines() {
+                                if l.starts_with("EQL Helper ") {
+                                    ui.add_space(4.0);
+                                    ui.label(RichText::new(l).strong());
+                                } else if !l.trim().is_empty() {
+                                    ui.label(RichText::new(l.trim()).small().color(pal.weak));
+                                }
+                            }
+                        });
+                    }
                 });
                 ui.separator();
                 if ui.button(RichText::new("Got it").strong()).clicked() {
@@ -313,5 +345,34 @@ impl App {
                 self.save_settings();
             }
         }
+    }
+}
+
+/// The release notes split into the newest version's section and everything older.
+/// Each version starts with a line "EQL Helper x.y.z".
+pub fn release_sections(notes: &str) -> (String, String) {
+    let mut starts: Vec<usize> = Vec::new();
+    let mut pos = 0;
+    for l in notes.split_inclusive('\n') {
+        if l.starts_with("EQL Helper ") {
+            starts.push(pos);
+        }
+        pos += l.len();
+    }
+    match starts.get(1) {
+        Some(&second) => (notes[..second].trim_end().to_string(), notes[second..].to_string()),
+        None => (notes.trim_end().to_string(), String::new()),
+    }
+}
+
+#[cfg(test)]
+mod notes_tests {
+    #[test]
+    fn newest_section_only() {
+        let (a, b) = super::release_sections("EQL Helper 1.2\n\n- new\n\nEQL Helper 1.1\n\n- old\n");
+        assert_eq!(a, "EQL Helper 1.2\n\n- new");
+        assert!(b.starts_with("EQL Helper 1.1"));
+        let (a, b) = super::release_sections("EQL Helper 1.0\n- only\n");
+        assert!(a.contains("only") && b.is_empty());
     }
 }

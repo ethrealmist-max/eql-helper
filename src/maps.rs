@@ -323,7 +323,7 @@ impl App {
     }
     pub(crate) fn ui_map(&mut self, ui: &mut egui::Ui, pal: Palette) {
         let Some(dir) = self.map_dir() else {
-            ui.label(RichText::new("No maps folder found. Set your EverQuest Legends folder in Log & settings - maps are read from its 'maps' folder.").color(pal.amber));
+            ui.label(RichText::new("No maps folder found. Set your EverQuest Legends folder in Settings > Setup & folders - maps are read from its 'maps' folder.").color(pal.amber));
             return;
         };
         if self.map_files.is_empty() {

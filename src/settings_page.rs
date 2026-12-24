@@ -8,15 +8,8 @@ impl App {
         let ctx = ui.ctx().clone();
         let full_w = ui.available_width();
         let col_w = (full_w - 20.0).max(320.0);
-        // sections, one at a time
-        ui.horizontal_wrapped(|ui| {
-            for (i, (label, tip)) in SETTINGS_SECTIONS.iter().enumerate() {
-                if ui.selectable_label(self.set_sec == i, RichText::new(*label).strong()).on_hover_text(*tip).clicked() {
-                    self.set_sec = i;
-                }
-            }
-        });
-        ui.separator();
+        // which part: picked in the sub-tab row above
+        ui.label(RichText::new(SETTINGS_SECTIONS.get(self.set_sec).map(|s| s.1).unwrap_or("")).small().color(pal.weak));
         egui::ScrollArea::vertical().id_salt("settings").auto_shrink([false; 2]).show(ui, |ui| {
             ui.vertical(|ui| {
                 ui.vertical(|ui| {

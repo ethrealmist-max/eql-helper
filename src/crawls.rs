@@ -168,16 +168,27 @@ impl App {
         let per_hour = |r: &Row, v: f64| if r.mins > 0.0 { v / (r.mins / 60.0) } else { 0.0 };
         rows.sort_by(|a, b| per_hour(b, b.xp).total_cmp(&per_hour(a, a.xp)));
         egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
-            egui::Grid::new("crawl_cmp").striped(true).num_columns(10).spacing([14.0, 5.0]).show(ui, |ui| {
-                for h in ["Crawl", "Runs", "Your levels", "Avg time", "Kills to finish", "Experience / hour", "Experience / run", "Motes / hour", "Fragments / run", "Items looted / run"] {
-                    ui.label(RichText::new(h).small().strong());
+            // narrow window: the per-run columns and levels go into the crawl name's hover
+            let slim = ui.available_width() < 1150.0;
+            egui::Grid::new("crawl_cmp").striped(true).num_columns(if slim { 6 } else { 10 }).spacing([14.0, 5.0]).show(ui, |ui| {
+                let hdr: &[&str] = if slim { &["Crawl", "Runs", "Avg time", "Kills to finish", "Experience / hour", "Motes / hour"] } else { &["Crawl", "Runs", "Your levels", "Avg time", "Kills to finish", "Experience / hour", "Experience / run", "Motes / hour", "Fragments / run", "Items looted / run"] };
+                for h in hdr {
+                    ui.label(RichText::new(*h).small().strong());
                 }
                 ui.end_row();
                 for r in &rows {
                     let n = r.runs as f64;
-                    ui.label(RichText::new(format!("{} {} ({})", r.zone, r.tier, r.kind)).color(pal.item)).on_hover_text(format!("Last run {}", ago(r.last)));
+                    let lv = if r.levels.0 == u32::MAX { "?".into() } else if r.levels.0 == r.levels.1 { format!("{}", r.levels.0) } else { format!("{}-{}", r.levels.0, r.levels.1) };
+                    let tip = if slim {
+                        format!("Last run {}\nYour levels: {lv}\nExperience / run: {:.0}%\nFragments / run: {:.1}\nItems looted / run: {:.0}", ago(r.last), r.xp / n, r.frags / n, r.items / n)
+                    } else {
+                        format!("Last run {}", ago(r.last))
+                    };
+                    ui.label(RichText::new(format!("{} {} ({})", r.zone, r.tier, r.kind)).color(pal.item)).on_hover_text(tip);
                     ui.label(format!("{}", r.runs));
-                    ui.label(RichText::new(if r.levels.0 == u32::MAX { "?".into() } else if r.levels.0 == r.levels.1 { format!("{}", r.levels.0) } else { format!("{}-{}", r.levels.0, r.levels.1) }).small());
+                    if !slim {
+                        ui.label(RichText::new(lv).small());
+                    }
                     ui.label(RichText::new(format!("{:.0} min", r.mins / n)).small());
                     let (lo, hi) = r.kills_range;
                     ui.label(RichText::new(format!("{:.0}", r.kills as f64 / n)).small().color(pal.warn)).on_hover_text(if r.runs > 1 && lo != hi {
@@ -186,10 +197,14 @@ impl App {
                         "Kills from zoning in to \"You have completed the Dungeon Crawl\".".to_string()
                     });
                     ui.label(RichText::new(format!("{:.0}%", per_hour(r, r.xp))).strong().color(pal.good)).on_hover_text(format!("{} of {} rewards measured, the rest guessed", r.measured, r.runs));
-                    ui.label(RichText::new(format!("{:.0}%", r.xp / n)).small());
+                    if !slim {
+                        ui.label(RichText::new(format!("{:.0}%", r.xp / n)).small());
+                    }
                     ui.label(RichText::new(format!("{:.1}", per_hour(r, r.motes))).color(pal.reward));
-                    ui.label(RichText::new(format!("{:.1}", r.frags / n)).small().color(pal.violet));
-                    ui.label(RichText::new(format!("{:.0}", r.items / n)).small());
+                    if !slim {
+                        ui.label(RichText::new(format!("{:.1}", r.frags / n)).small().color(pal.violet));
+                        ui.label(RichText::new(format!("{:.0}", r.items / n)).small());
+                    }
                     ui.end_row();
                 }
             });

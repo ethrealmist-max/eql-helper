@@ -49,6 +49,13 @@ jobs:
           cargo build --release --target x86_64-pc-windows-gnu
           cp target/x86_64-pc-windows-gnu/release/eql_quest_finder.exe EQL-Helper.exe
 
+      - name: This version's notes only
+        if: steps.ver.outputs.skip != '1'
+        shell: bash
+        run: |
+          awk 'NR>1 && /^EQL Helper /{exit} {print}' RELEASE_NOTES.md | tail -n +2 > LATEST_NOTES.md
+          cat LATEST_NOTES.md
+
       - name: Publish the release
         if: steps.ver.outputs.skip != '1'
         uses: softprops/action-gh-release@v2
@@ -57,4 +64,4 @@ jobs:
           name: EQL Helper ${{ steps.ver.outputs.tag }}
           target_commitish: ${{ github.sha }}
           files: EQL-Helper.exe
-          body_path: RELEASE_NOTES.md
+          body_path: LATEST_NOTES.md

@@ -110,9 +110,11 @@ impl App {
             ui.vertical(|ui| {
                 // heads-ups about all your quests (loot filter, storage) in their own box, apart from the quest
                 {
+                    // only what this quest needs; everything else lives in the 🚨 list at the top
+                    let qname = self.qdata.quests.get(self.qsel).map(|q| q.name.clone()).unwrap_or_default();
                     let warn_box = |ui: &mut egui::Ui| {
-                        self.ui_lf_conflicts(ui, &pal);
-                        self.ui_fetch_summary(ui, &pal);
+                        self.ui_lf_conflicts(ui, &pal, Some(&qname));
+                        self.ui_fetch_summary(ui, &pal, Some(&qname));
                     };
                     let probe = ui.ctx().memory(|m| m.data.get_temp::<bool>(egui::Id::new("q_warn_any")).unwrap_or(true));
                     if probe {
@@ -211,6 +213,7 @@ impl App {
                     ui.label(RichText::new("(?)").small().color(pal.accent)).on_hover_text("Steps tick themselves when you loot the item or it shows up in a scan; having a stage's reward completes that stage and everything before it. Built from the EQL wiki - verify in game.");
                 });
                 self.ui_quest_checks(ui, &pal, &q);
+                self.ui_combo(ui, &pal, &q.id);
                     });
                 ui.add_space(6.0);
                 egui::ScrollArea::vertical().id_salt(("qsteps", self.qsel)).max_height(h - 110.0).auto_shrink([false; 2]).show(ui, |ui| {
@@ -998,6 +1001,9 @@ impl App {
                             let have = self.holding(&n.item);
                             let need = n.count.max(1);
                             ui.label(RichText::new(format!("have {have}/{need}")).small().color(if have >= need { pal.good } else { pal.weak }));
+                            if let Some(note) = crate::combos::lore_note(&self.settings.tracked, &n.item, need) {
+                                ui.label(RichText::new("Lore").small().strong().color(pal.amber)).on_hover_text(note);
+                            }
                         }
                         sources_menu(ui, &pal, &n.item, sources::Ent::Item, &n.links);
                         let cks: Vec<quests::Check> = n.step_ids.iter().filter_map(|id| self.qdata.checks.get(id)).flatten().cloned().collect();
@@ -1224,6 +1230,12 @@ impl App {
                         step_zone: st.zone.clone(),
                     });
                 }
+            }
+        }
+        // quests you're doing together: an item they share counts once
+        for n in out.iter_mut() {
+            if n.quests.len() > 1 && crate::combos::once(&self.settings.tracked, &n.item) {
+                n.count = 1;
             }
         }
         // the older Drops-by-zone checklist (Greenmist, Monk, epics, rings)

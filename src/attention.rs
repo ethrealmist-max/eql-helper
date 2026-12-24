@@ -49,8 +49,22 @@ impl App {
                 level: 1,
                 icon: "🏦",
                 title: format!("{} hand-in item(s) are in storage", fetch.len()),
-                detail: fetch.iter().take(4).map(|f| format!("{} ({})", f.item, f.from.join(", "))).collect::<Vec<_>>().join(", "),
-                fix: Fix::Tab(Tab::Home),
+                detail: fetch
+                    .iter()
+                    .take(8)
+                    .map(|f| {
+                        let to = match (&f.npc, &f.zone) {
+                            (Some(n), Some(z)) => format!(" -> {n} in {z}"),
+                            (Some(n), None) => format!(" -> {n}"),
+                            (None, Some(z)) => format!(" -> {z}"),
+                            _ => String::new(),
+                        };
+                        format!("{} from {}{to} ({})", f.item, f.from.join(", "), f.quest)
+                    })
+                    .chain((fetch.len() > 8).then(|| format!("and {} more", fetch.len() - 8)))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                fix: Fix::Tab(Tab::Inventory),
             });
         }
         if self.watching.is_none() {

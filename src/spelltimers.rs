@@ -25,6 +25,9 @@ pub struct Spell {
     pub kind: String,
     #[serde(default)]
     pub dur_lv: Option<Vec<(u32, u32)>>,
+    /// the EQL wiki's description of what it does
+    #[serde(default)]
+    pub desc: String,
     /// classes that get it as a spell (empty = only from an item)
     #[serde(default)]
     pub classes: Vec<(String, u32)>,

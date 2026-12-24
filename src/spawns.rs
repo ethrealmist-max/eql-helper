@@ -208,7 +208,7 @@ impl App {
                                 self.settings.spawn_custom.insert(k.clone(), (mins * 60.0) as i64);
                                 self.save_settings();
                                 self.spawn_edit = None;
-                            } else if ui.small_button("Clear").on_hover_text("Go back to the wiki / your kills").clicked() {
+                            } else if ui.small_button("✖ Clear").on_hover_text("Go back to the wiki / your kills").clicked() {
                                 self.settings.spawn_custom.remove(&k);
                                 self.save_settings();
                                 self.spawn_edit = None;

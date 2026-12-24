@@ -36,7 +36,7 @@ impl App {
                 let ctx = ui.ctx().clone();
                 self.copy_command(&ctx, "/outputfile faction");
             }
-            if ui.button("Reload").clicked() {
+            if ui.button("🔄 Reload").clicked() {
                 self.fac_refresh(true);
             }
             ui.label(RichText::new("Type /outputfile faction in game and this tab updates by itself. While watching loot, faction hits from the log show live.").small().color(pal.weak));

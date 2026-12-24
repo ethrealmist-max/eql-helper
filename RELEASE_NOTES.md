@@ -1,3 +1,38 @@
+EQL Helper 1.7.7
+
+- Doing the Rogue Epic 1.0 and Guise of the Coercer together: track both and each quest's page shows
+  one combined order (shared chain once, then the epic, then a second parchment run for the Guise),
+  with why and what it costs. "Needed in this zone" counts for both - one Stanos' Pouch, two of each
+  parchment half, four Bottles of Milk, two Books of Souls - and marks Lore items you have to do
+  one at a time. Tracking just one shows a button to track the other.
+- The app's own update section and buttons now say "Update EQL Helper", so they aren't mixed up with
+  updating quest data.
+- "What's new" (and each GitHub release) shows just the newest version; earlier ones are folded away.
+- Fight history keeps your newest 500 fights, plus up to 5,000 from named and raid encounters (every
+  fight in an encounter with a named mob or raid boss), so the file stays small.
+- Fights: mobs healing themselves or each other are no longer in the Healing table or totals - they
+  get their own "Enemies healed" line.
+- Log search: change any line colour yourself (🎨 Change the colours); it starts from your game's.
+- Exaltations: effects the game's spell data doesn't cover are grouped from their EQL wiki
+  description (Sebilite Pox is damage over time, Soul Bond a life tap, and so on).
+- Exaltations: "Only what my classes can use" hides Exaltations and locked effects whose item none
+  of your current three classes can use (items for ALL classes always show).
+- Exaltations: pick a slot (Shoulders, Legs, Arms...) to see only Exaltations whose item goes there.
+  Each slot shows how many match, and it works with "Only what my classes can use" and the search.
+- Tidier layout:
+  - A slimmer header with a "Search everything (Ctrl+K)" box next to the game clock.
+  - Every warning lives in the 🚨 list at the top. Home shows a short summary that opens it, and a
+    quest's page only warns about items that quest needs.
+  - Tradeskills moved to Items. Settings' parts are now sub-tabs like every other section.
+  - Each screen's tip line shows the first few times you open it, then hides itself (✖ hides it
+    straight away; ❓ more or the ❓ button at the top always has the full help).
+  - Status bar messages fade out after a minute.
+  - In a narrow window, the Exaltations, Dungeon Crawls and fight tables drop their less important
+    columns into the hover, and long fight names are shortened.
+  - Buttons use the same words everywhere (🔄 Reload, ✖ Clear, 🗑 Remove, 📋 Copy), and three
+    symbols that showed as empty boxes were replaced.
+  - Spare quest items, Exaltations, Loot history and Plane of Sky have their own tip lines.
+
 EQL Helper 1.7.6
 
 - "Needs your attention": every notice has "Dismiss" (it comes back only if it changes, e.g. a new

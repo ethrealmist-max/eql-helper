@@ -55,6 +55,18 @@ fn place_name(loc: &str) -> (String, u8) {
 
 /// The item level an effect has to reach before it comes off as an Exaltation
 /// (EQL wiki, Exaltations: focus +1, click +2, worn +3, proc +4).
+/// Slots in the order the game's inventory window lists them (each once).
+const SLOT_ORDER: [&str; 19] = ["Charm", "Ear", "Neck", "Head", "Face", "Shoulders", "Arms", "Back", "Wrist", "Hands", "Chest", "Waist", "Legs", "Feet", "Fingers", "Primary", "Secondary", "Range", "Ammo"];
+
+/// An item slot number (as read from the wiki's "Slot:" line) as the picker names it.
+fn slot_name(i: usize) -> &'static str {
+    match i {
+        0 => "Charm",
+        21 => "Power source",
+        _ => crate::gear::SLOTS.get(i).copied().unwrap_or(""),
+    }
+}
+
 pub fn needed_level(kind: &str) -> u8 {
     match kind {
         "focus" => 1,
@@ -203,8 +215,94 @@ pub fn tags(kind: &str, spell: &str) -> Vec<&'static str> {
             }
         }
     }
+    // the EQL wiki's description of the spell fills in what the game data doesn't say
+    if let Some((_, ws)) = crate::spelltimers::lookup(spell) {
+        for x in desc_tags(&ws.desc) {
+            if !t.contains(&x) {
+                t.push(x);
+            }
+        }
+    }
     if kind == "proc" && t.contains(&"direct damage") {
         t.push("damage proc");
+    }
+    t
+}
+
+/// What a spell does, read from its EQL wiki description.
+pub fn desc_tags(desc: &str) -> Vec<&'static str> {
+    let d = desc.to_lowercase();
+    let mut t: Vec<&'static str> = Vec::new();
+    let mut add = |x: &'static str| {
+        if !t.contains(&x) {
+            t.push(x);
+        }
+    };
+    let has = |w: &str| d.contains(w);
+    if has("siphon") || has("lifetap") || has("life tap") || has("drains") && has("health") || has("steal") && has("health") {
+        add("life tap");
+    }
+    if (has("every 6 seconds") || has("over time") || has("progressively more damage") || has("each tick")) && has("damage") {
+        add("damage over time");
+    }
+    if has("reducing the healing") || has("healing they can receive") {
+        add("healing debuff");
+    }
+    if has("health regeneration") || has("health and mana regeneration") || has("hit point regeneration") {
+        add("hp regen");
+    }
+    if has("mana regeneration") {
+        add("mana regen");
+    }
+    if has("decreasing your resist") || has("lowers") && has("resist") || has("reduces") && has("resist") {
+        add("resist debuff");
+    } else if has("resist") && (has("increas") || has("improv") || has("raises")) {
+        add("resists");
+    }
+    if has("attack speed") && (has("increas") || has("faster")) || has("haste") {
+        add("haste");
+    }
+    if has("attack speed") && (has("slow") || has("decreas") || has("reduc")) {
+        add("slow");
+    }
+    if has("damage shield") {
+        add("damage shield");
+    }
+    if has("absorb") {
+        add("rune");
+    }
+    if has("stun") {
+        add("stun");
+    }
+    if has("mesmer") {
+        add("mez");
+    }
+    if has("root") {
+        add("root");
+    }
+    if has("movement speed") && (has("slow") || has("reduc") || has("decreas")) || has("snare") {
+        add("snare");
+    } else if has("movement speed") || has("run speed") {
+        add("run speed");
+    }
+    if has("armor class") || has(" ac ") {
+        add("AC");
+    }
+    if has("invisib") {
+        add("invisibility");
+    }
+    if has("levitat") {
+        add("levitate");
+    }
+    if has("breathe underwater") || has("water breathing") {
+        add("water breathing");
+    }
+    if has("heals ") || has("restores") && has("health") {
+        add("healing");
+    }
+    let dot = (has("every 6 seconds") || has("over time") || has("progressively more damage") || has("each tick")) && has("damage");
+    if has("damage") && !dot && (has("deals") || has("causing") || has("strikes") || has("blasts")) {
+        add("direct damage");
     }
     t
 }
@@ -324,12 +422,19 @@ impl App {
                 want.push(base);
             }
         }
+        // the effects of your levelled items (to show what they'll give up, and at which level)
+        let levelled = self.my_levelled();
+        // their classes too, for "only my classes"
+        for (base, _, _) in &levelled {
+            let k = base.to_lowercase();
+            if !self.lookups.stats.contains_key(&k) && self.opt_ui.asked.insert(k) {
+                want.push(base.clone());
+            }
+        }
         want.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
         for chunk in want.chunks(40).rev() {
             self.lookups.queue.push_front(lookups::Job::Stats(chunk.to_vec()));
         }
-        // the effects of your levelled items (to show what they'll give up, and at which level)
-        let levelled = self.my_levelled();
         let mut want_fx: Vec<String> = Vec::new();
         for (base, _, _) in &levelled {
             let k = base.to_lowercase();
@@ -383,6 +488,40 @@ impl App {
                 }
             }
         });
+        // only what your current three classes can use
+        let mine: Vec<String> = self.cur_classes();
+        ui.horizontal(|ui| {
+            let label = if mine.is_empty() { "Only what my classes can use (log in so the app knows your classes)".to_string() } else { format!("Only what my classes can use ({})", mine.join(" / ")) };
+            if ui
+                .add_enabled(!mine.is_empty(), egui::Checkbox::new(&mut self.settings.exalt_my_classes, label))
+                .on_hover_text("Hides Exaltations (and locked effects) whose item none of your three classes can use. Items for ALL classes always show.")
+                .changed()
+            {
+                self.save_settings();
+            }
+        });
+        let only_mine = self.settings.exalt_my_classes && !mine.is_empty();
+        // which slot the item goes in (from its EQL wiki page)
+        let slot_pick = self.settings.exalt_slot.clone();
+        let fits_slot = |me: &App, base: &str, want: &str| -> bool {
+            if want.is_empty() {
+                return true;
+            }
+            match me.lookups.stats.get(&base.to_lowercase()).filter(|s| s.found) {
+                Some(st) => st.slots.iter().any(|i| slot_name(*i) == want),
+                None => true,
+            }
+        };
+        // an item's classes from its EQL wiki page; not looked up yet or for ALL = keep
+        let usable = |me: &App, base: &str| -> bool {
+            if !only_mine {
+                return true;
+            }
+            match me.lookups.stats.get(&base.to_lowercase()).filter(|s| s.found) {
+                Some(st) if !st.classes.is_empty() => st.classes.iter().any(|c| mine.iter().any(|m| m.eq_ignore_ascii_case(c))),
+                _ => true,
+            }
+        };
         ui.ctx().data_mut(|d| d.insert_temp(qid, q.clone()));
         let list: Vec<Exalt> = list
             .into_iter()
@@ -393,12 +532,43 @@ impl App {
                     hay.push(format!("{k} {sp}"));
                     hay.extend(tags(k, sp).into_iter().map(String::from));
                 }
-                matches(&q, &hay.iter().map(|x| x.as_str()).collect::<Vec<_>>())
+                matches(&q, &hay.iter().map(|x| x.as_str()).collect::<Vec<_>>()) && usable(self, e.name.trim_end_matches("(Exaltation)").trim())
             })
             .collect();
+        // the slot picker, with how many of what's left fit each slot
+        let count_for = |want: &str| list.iter().filter(|e| fits_slot(self, e.name.trim_end_matches("(Exaltation)").trim(), want)).count();
+        let mut new_slot: Option<String> = None;
+        ui.horizontal(|ui| {
+            ui.label("Slot:");
+            let shown = if slot_pick.is_empty() { format!("Any slot ({})", list.len()) } else { format!("{slot_pick} ({})", count_for(&slot_pick)) };
+            egui::ComboBox::from_id_salt("exalt_slot").selected_text(shown).width(170.0).height(620.0).show_ui(ui, |ui| {
+                if ui.selectable_label(slot_pick.is_empty(), format!("Any slot ({})", list.len())).clicked() {
+                    new_slot = Some(String::new());
+                }
+                for sl in SLOT_ORDER {
+                    let n = count_for(sl);
+                    if ui.selectable_label(slot_pick == *sl, RichText::new(format!("{sl} ({n})")).color(if n == 0 { pal.weak } else { ui.visuals().text_color() })).clicked() {
+                        new_slot = Some(sl.to_string());
+                    }
+                }
+            })
+            .response
+            .on_hover_text("Only Exaltations whose item can go in this slot (from the item's EQL wiki page). Items not looked up yet still show.");
+            if !slot_pick.is_empty() && ui.small_button("✖ Clear").clicked() {
+                new_slot = Some(String::new());
+            }
+        });
+        if let Some(sl) = new_slot {
+            self.settings.exalt_slot = sl;
+            self.save_settings();
+        }
+        let list: Vec<Exalt> = list.into_iter().filter(|e| fits_slot(self, e.name.trim_end_matches("(Exaltation)").trim(), &slot_pick)).collect();
         // effects still locked in your items: the item isn't at the level that frees them yet
         let mut locked: Vec<(String, u8, String, String, String, u8)> = Vec::new();
         for (base, lv, place) in &levelled {
+            if !usable(self, base) || !fits_slot(self, base, &slot_pick) {
+                continue;
+            }
             if let Some(f) = self.lookups.item(base) {
                 for x in &f.fx {
                     let need = needed_level(&x.kind);
@@ -418,34 +588,47 @@ impl App {
             ui.label(RichText::new(format!("{} Exaltation{} match, and {} effect{} still locked in your items.", list.len(), if list.len() == 1 { "" } else { "s" }, locked.len(), if locked.len() == 1 { "" } else { "s" })).small().strong());
         }
         egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
-            egui::Grid::new("exalts").striped(true).num_columns(6).spacing([14.0, 4.0]).show(ui, |ui| {
-                for h in ["Exaltation", "In item", "Where", "Classes", "Slots", "Effects (EQL wiki)"] {
-                    ui.label(RichText::new(h).strong().small());
+            // narrow window: classes and slots go into the name's hover
+            let slim = ui.available_width() < 1150.0;
+            egui::Grid::new("exalts").striped(true).num_columns(if slim { 4 } else { 6 }).spacing([14.0, 4.0]).show(ui, |ui| {
+                let hdr: &[&str] = if slim { &["Exaltation", "In item", "Where", "Effects (EQL wiki)"] } else { &["Exaltation", "In item", "Where", "Classes", "Slots", "Effects (EQL wiki)"] };
+                for h in hdr {
+                    ui.label(RichText::new(*h).strong().small());
                 }
                 ui.end_row();
                 for e in &list {
                     let base = e.name.trim_end_matches("(Exaltation)").trim().to_string();
+                    // what it brings with it: the source item's classes and slots
+                    let cs: Option<(String, String)> = self.lookups.stats.get(&base.to_lowercase()).filter(|s| s.found).map(|st| {
+                        let mut slots: Vec<&str> = st.slots.iter().filter_map(|i| crate::gear::SLOTS.get(*i).copied()).collect();
+                        slots.dedup();
+                        let mut txt = if slots.is_empty() { "-".to_string() } else { slots.join(", ") };
+                        if st.two_hand {
+                            txt.push_str(" (two-handed: Primary only)");
+                        }
+                        (if st.classes.is_empty() { "ALL".to_string() } else { st.classes.join(" ") }, txt)
+                    });
                     ui.horizontal(|ui| {
                         self.item_icon(ui, &base, 18.0);
-                        crate::sources::link_to(ui, RichText::new(&base).color(pal.item), format!("https://eqlwiki.com/index.php?search={}", urlencoding::encode(&base)));
+                        let r = crate::sources::link_to(ui, RichText::new(&base).color(pal.item), format!("https://eqlwiki.com/index.php?search={}", urlencoding::encode(&base)));
+                        if slim {
+                            if let Some((c, sl)) = &cs {
+                                r.on_hover_text(format!("Classes: {c}\nSlots: {sl}"));
+                            }
+                        }
                     });
                     ui.label(e.host.clone().unwrap_or_else(|| "-".into()));
                     ui.label(RichText::new(&e.place).color(if e.order == 0 { pal.good } else { ui.visuals().text_color() }));
-                    // what it brings with it: the source item's classes and slots
-                    match self.lookups.stats.get(&base.to_lowercase()).filter(|s| s.found) {
-                        Some(st) => {
-                            ui.label(RichText::new(if st.classes.is_empty() { "ALL".to_string() } else { st.classes.join(" ") }).small());
-                            let mut slots: Vec<&str> = st.slots.iter().filter_map(|i| crate::gear::SLOTS.get(*i).copied()).collect();
-                            slots.dedup();
-                            let mut txt = if slots.is_empty() { "-".to_string() } else { slots.join(", ") };
-                            if st.two_hand {
-                                txt.push_str(" (two-handed: Primary only)");
+                    if !slim {
+                        match &cs {
+                            Some((c, sl)) => {
+                                ui.label(RichText::new(c).small());
+                                ui.label(RichText::new(sl).small());
                             }
-                            ui.label(RichText::new(txt).small());
-                        }
-                        None => {
-                            ui.label(RichText::new("...").small().color(pal.weak));
-                            ui.label(RichText::new("...").small().color(pal.weak));
+                            None => {
+                                ui.label(RichText::new("...").small().color(pal.weak));
+                                ui.label(RichText::new("...").small().color(pal.weak));
+                            }
                         }
                     }
                     // an Exaltation is one of the source item's effects: the one its sub-slot says
@@ -528,6 +711,17 @@ fn tidy_fx(s: &str) -> String {
 mod tests {
     use super::*;
     #[test]
+    fn slot_names() {
+        assert_eq!(slot_name(0), "Charm");
+        assert_eq!(slot_name(6), "Shoulders");
+        assert_eq!(slot_name(18), "Legs");
+        assert_eq!(slot_name(16), "Fingers");
+        for s in SLOT_ORDER {
+            assert!((0..23).any(|i| slot_name(i) == s), "{s} has no slot number");
+        }
+    }
+
+    #[test]
     fn where_they_are() {
         let t = "Location\tName\tID\tCount\tSlots\nChest\tPlate +1\t1\t1\t11\nChest-Slot7\tFishbone Earring (Exaltation)\t10313\t1\t11\nBank3\tStorage Trunk\t2\t1\t50\nBank3-Slot1\tTorch\t3\t1\t11\nBank3-Slot2\tRuned Cowl (Exaltation)\t10141\t1\t11\nEquipment\tBeetle Stinger +5\t7229\nAugmentation\tMinotaur Horn (Exaltation)\t13077\n";
         let v = parse(t);
@@ -556,6 +750,11 @@ mod tests {
         assert!(tags("proc", "Earthquake").contains(&"damage proc"));
         assert!(tags("proc", "Lifebite").contains(&"life tap"));
         assert!(tags("proc", "Disease Cloud").contains(&"damage over time"));
+        // not in the game data, but the EQL wiki describes them
+        assert!(tags("proc", "Sebilite Pox").contains(&"damage over time"), "{:?}", tags("proc", "Sebilite Pox"));
+        assert!(tags("proc", "Soul Bond").contains(&"life tap"), "{:?}", tags("proc", "Soul Bond"));
+        assert!(tags("worn", "Laceration").contains(&"healing debuff"));
+        assert!(tags("worn", "Heritage of Mistmoore").contains(&"hp regen"));
         assert!(tags("click", "Rune IV").contains(&"rune"));
         assert!(matches("spell haste", &["focus Spell Haste II", "spell haste"]));
         assert!(!matches("life tap", &["focus Spell Haste II"]));

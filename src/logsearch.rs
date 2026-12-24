@@ -46,7 +46,45 @@ pub enum Kind {
     Other,
 }
 
+/// Every kind of line, with a name, for the colour settings.
+pub const ALL_KINDS: [(Kind, &str); 28] = [
+    (Kind::Say, "Say"),
+    (Kind::Tell, "Tells"),
+    (Kind::Group, "Group"),
+    (Kind::Guild, "Guild"),
+    (Kind::Raid, "Raid"),
+    (Kind::Channel(1), "Chat channels"),
+    (Kind::Ooc, "OOC"),
+    (Kind::Auction, "Auction"),
+    (Kind::Shout, "Shout"),
+    (Kind::Yell, "Yell for help"),
+    (Kind::Emote, "Emotes"),
+    (Kind::YouHit, "You hit"),
+    (Kind::HitYou, "Hits on you"),
+    (Kind::YouMiss, "You miss"),
+    (Kind::MissYou, "Misses on you"),
+    (Kind::OtherHit, "Others hitting"),
+    (Kind::OtherMiss, "Others missing"),
+    (Kind::NonMelee, "Spell / non-melee damage"),
+    (Kind::YourDeath, "Your death"),
+    (Kind::OtherDeath, "Other deaths"),
+    (Kind::Spells, "Your spells"),
+    (Kind::OthersSpells, "Others' spells"),
+    (Kind::WornOff, "Spell worn off"),
+    (Kind::SpellFail, "Spell failures"),
+    (Kind::Loot, "Loot"),
+    (Kind::Random, "Random rolls"),
+    (Kind::Xp, "Experience"),
+    (Kind::Other, "Everything else"),
+];
+
 impl Kind {
+    /// The name used for its colour setting.
+    pub fn name(self) -> &'static str {
+        let k = if let Kind::Channel(_) = self { Kind::Channel(1) } else { self };
+        ALL_KINDS.iter().find(|x| x.0 == k).map(|x| x.1).unwrap_or("Everything else")
+    }
+
     /// The User_N colour slot in eqclient.ini (EverQuest's chat colour list).
     pub fn slot(self) -> Option<u16> {
         Some(match self {
@@ -521,6 +559,10 @@ impl Default for State {
 
 impl App {
     fn ls_color(&self, kind: Kind, pal: &Palette) -> Color32 {
+        // your own colour for this kind wins
+        if let Some([r, g, b]) = self.settings.log_colors.get(kind.name()) {
+            return Color32::from_rgb(*r, *g, *b);
+        }
         let s = &self.lsearch;
         if !s.use_game_colors {
             return match kind.group() {
@@ -644,6 +686,38 @@ impl App {
                 });
                 if !have {
                     ui.label(RichText::new("(eqclient.ini not found - standard colours)").small().color(pal.weak));
+                }
+            });
+            // change any colour yourself (after the app has read your game's)
+            egui::CollapsingHeader::new(RichText::new("🎨 Change the colours").small()).id_salt("ls_colours").show(ui, |ui| {
+                ui.label(RichText::new("Starts from your game's colours. Click a swatch to change it; ↺ puts it back.").small().color(pal.weak));
+                let mut changed = false;
+                egui::Grid::new("ls_colour_grid").num_columns(6).spacing([10.0, 4.0]).show(ui, |ui| {
+                    for (i, (k, name)) in ALL_KINDS.iter().enumerate() {
+                        let cur = self.ls_color(*k, pal);
+                        let mut rgb = [cur.r(), cur.g(), cur.b()];
+                        if ui.color_edit_button_srgb(&mut rgb).changed() {
+                            self.settings.log_colors.insert(name.to_string(), rgb);
+                            changed = true;
+                        }
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(*name).small().color(cur));
+                            if self.settings.log_colors.contains_key(*name) && ui.small_button("↺").on_hover_text("Back to the game's colour").clicked() {
+                                self.settings.log_colors.remove(*name);
+                                changed = true;
+                            }
+                        });
+                        if i % 3 == 2 {
+                            ui.end_row();
+                        }
+                    }
+                });
+                if !self.settings.log_colors.is_empty() && ui.small_button("↺ Reset all to the game's colours").clicked() {
+                    self.settings.log_colors.clear();
+                    changed = true;
+                }
+                if changed {
+                    self.save_settings();
                 }
             });
         });

@@ -83,12 +83,13 @@ impl App {
         ui.horizontal(|ui| match section_of(self.tab) {
             Section::Items => {
                 let n_hist = self.history.lock().map(|h| h.entries.values().filter(|e| e.is_quest()).count()).unwrap_or(0);
-                self.sub_tab(ui, Tab::Inventory, "My quest items".into(), pal.item);
+                self.sub_tab(ui, Tab::Inventory, "🎒 My quest items".into(), pal.item);
                 let ns = self.spares().0.len();
                 self.sub_tab(ui, Tab::Spares, if ns > 0 { format!("♻ Spare quest items ({ns})") } else { "♻ Spare quest items".into() }, pal.good);
                 let nx = self.my_exalts().0.len();
                 self.sub_tab(ui, Tab::Exalts, if nx > 0 { format!("💎 Exaltations ({nx})") } else { "💎 Exaltations".into() }, pal.teal);
-                self.sub_tab(ui, Tab::History, format!("Loot history ({n_hist})"), pal.tabs[1]);
+                self.sub_tab(ui, Tab::Tradeskills, "⚒ Tradeskills".into(), pal.teal);
+                self.sub_tab(ui, Tab::History, format!("📜 Loot history ({n_hist})"), pal.tabs[1]);
                 self.sub_tab(ui, Tab::Drops, "📊 Drop rates".into(), pal.orange);
             }
             Section::Quests => {
@@ -124,7 +125,6 @@ impl App {
                 self.sub_tab(ui, Tab::Potential, if tm > 0 { format!("✨ Potential (+{tm} today)") } else { "✨ Potential".into() }, pal.reward);
                 let nf = self.fac_list.iter().filter(|f| f.value != 0).count();
                 self.sub_tab(ui, Tab::Factions, if nf > 0 { format!("⚖ Factions ({nf})") } else { "⚖ Factions".into() }, pal.orange);
-                self.sub_tab(ui, Tab::Tradeskills, "⚒ Tradeskills".into(), pal.teal);
                 if self.tab == Tab::Gear {
                     self.ui_scan_controls(ui, pal);
                 }
@@ -138,7 +138,7 @@ impl App {
             }
             Section::World => {
                 self.sub_tab(ui, Tab::Map, "📍 Zone map".into(), pal.teal);
-                self.sub_tab(ui, Tab::Route, "🧭 Leveling route 1-55".into(), pal.reward);
+                self.sub_tab(ui, Tab::Route, "🗺 Leveling route 1-55".into(), pal.reward);
                 self.sub_tab(ui, Tab::Timers, "⏰ Game time & timers".into(), pal.quest);
             }
             Section::Home => {
@@ -150,8 +150,19 @@ impl App {
                 self.sub_tab(ui, Tab::Patches, if un > 0 { format!("📰 Patch notes ({un} new)") } else { "📰 Patch notes".into() }, pal.pink);
             }
             Section::Log => {
-                ui.label(RichText::new("Log & settings").strong().size(15.0).color(pal.accent));
-                ui.label(RichText::new("Folders, alerts, display, and what the log reader is doing").small().color(pal.weak));
+                // the settings' parts as sub-tabs, like every other section
+                for (i, (label, tip)) in SETTINGS_SECTIONS.iter().enumerate() {
+                    let sel = self.set_sec == i;
+                    let col = pal.accent;
+                    let b = egui::Button::new(RichText::new(*label).strong().color(if sel { Color32::from_gray(20) } else { col }))
+                        .fill(if sel { col } else { Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 28) })
+                        .stroke(egui::Stroke::new(1.0_f32, col.linear_multiply(0.6)))
+                        .rounding(8.0)
+                        .min_size(egui::vec2(0.0, 28.0));
+                    if ui.add(b).on_hover_text(*tip).clicked() {
+                        self.set_sec = i;
+                    }
+                }
             }
         });
         ui.separator();
@@ -190,7 +201,7 @@ impl App {
                 ui.separator();
                 let r = ui.add(egui::TextEdit::singleline(&mut self.lookup_text).desired_width(180.0).hint_text("look up an item..."));
                 let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                if ui.button("Look up").clicked() || enter {
+                if ui.button("🔍 Look up").clicked() || enter {
                     let ctx = ui.ctx().clone();
                     self.start_lookup(&ctx);
                 }

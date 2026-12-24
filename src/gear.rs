@@ -512,7 +512,7 @@ impl App {
                         }
                     }
                 });
-                if ui.small_button("🗑 Forget").on_hover_text("Remove this record from the app (doesn't touch the game)").clicked() {
+                if ui.small_button("🗑 Remove").on_hover_text("Remove this record from the app (doesn't touch the game)").clicked() {
                     self.gear.snaps.remove(&key);
                     self.gear.save();
                     self.gear_ui.sel.clear();

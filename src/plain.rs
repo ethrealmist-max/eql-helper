@@ -68,7 +68,7 @@ impl App {
                         None if tradeskills::data().recipes.iter().any(|r| r.makes.eq_ignore_ascii_case(&item)) => {
                             let r = tradeskills::data().recipes.iter().find(|r| r.makes.eq_ignore_ascii_case(&item)).unwrap();
                             let parts: Vec<String> = r.ingredients.iter().map(|i| i.name.clone()).collect();
-                            format!("Make {what} with {} (trivial {}, your skill {}): {} - see Character > Tradeskills for where to get the parts.", r.skill, r.trivial.unwrap_or(0), self.ts_level(&r.skill), parts.join(" + "))
+                            format!("Make {what} with {} (trivial {}, your skill {}): {} - see Items > Tradeskills for where to get the parts.", r.skill, r.trivial.unwrap_or(0), self.ts_level(&r.skill), parts.join(" + "))
                         }
                         None => format!("Get {what}. The guides don't say where it comes from - hover or right-click the name to look it up."),
                     }

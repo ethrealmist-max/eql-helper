@@ -6,6 +6,7 @@ mod crawls;
 mod reincarnate;
 mod logsearch;
 mod shutdown;
+mod combos;
 mod wikislots;
 pub(crate) use icons::IconTip;
 mod exalts;
@@ -282,6 +283,18 @@ struct Settings {
     home_left: Vec<String>,
     #[serde(default = "home_right_default")]
     home_right: Vec<String>,
+    /// how many times you've opened each screen (its tip hides itself after a few)
+    #[serde(default)]
+    tip_views: std::collections::HashMap<String, u32>,
+    /// Exaltations: only show those whose item fits this slot ("" = any)
+    #[serde(default)]
+    exalt_slot: String,
+    /// Exaltations: only show what your current three classes can use
+    #[serde(default)]
+    exalt_my_classes: bool,
+    /// your own colours for kinds of log lines (Log search), name -> RGB
+    #[serde(default)]
+    log_colors: std::collections::HashMap<String, [u8; 3]>,
     /// "Needs your attention" notices you dismissed or put off: kind -> (put off until, 0 = until it
     /// changes; what it said when dismissed)
     #[serde(default)]
@@ -482,6 +495,10 @@ impl Default for Settings {
             home_balance: true,
             fight_dots_built: false,
             attn_hidden: Default::default(),
+            log_colors: Default::default(),
+            exalt_my_classes: false,
+            exalt_slot: String::new(),
+            tip_views: Default::default(),
             ts_levels: BTreeMap::new(),
             ts_focus: None,
             tray: false,
@@ -997,8 +1014,8 @@ fn section_of(t: Tab) -> Section {
     match t {
         Tab::Home | Tab::Session | Tab::Crawls | Tab::LogSearch | Tab::Patches => Section::Home,
         Tab::Quests | Tab::Trip | Tab::Checklist | Tab::Sky | Tab::Achievements => Section::Quests,
-        Tab::Inventory | Tab::Spares | Tab::Exalts | Tab::History | Tab::Drops => Section::Items,
-        Tab::Character | Tab::Reincarnation | Tab::Gear | Tab::Optimizer | Tab::Stacking | Tab::Potential | Tab::Factions | Tab::Tradeskills => Section::Character,
+        Tab::Inventory | Tab::Spares | Tab::Exalts | Tab::Tradeskills | Tab::History | Tab::Drops => Section::Items,
+        Tab::Character | Tab::Reincarnation | Tab::Gear | Tab::Optimizer | Tab::Stacking | Tab::Potential | Tab::Factions => Section::Character,
         Tab::Fight | Tab::Fights | Tab::Kills | Tab::Spawns | Tab::Lockouts => Section::Combat,
         Tab::Map | Tab::Route | Tab::Timers => Section::World,
         Tab::Log => Section::Log,
@@ -1006,7 +1023,7 @@ fn section_of(t: Tab) -> Section {
 }
 
 /// Settings page sections (label, what's in it).
-const SETTINGS_SECTIONS: [(&str, &str); 6] = [
+pub(crate) const SETTINGS_SECTIONS: [(&str, &str); 6] = [
     ("📂 Setup & folders", "The setup checklist and where your game, logs and loot filter are"),
     ("🔔 Alerts & sounds", "Loot alerts, pop-ups and each sound's volume"),
     ("🖥 Overlay & timers", "The in-game overlay, spell timers and problem alerts"),
@@ -2483,9 +2500,12 @@ impl App {
                             .on_hover_text("EQL zone difficulty: 1 Awakened, 2 Adaptive, 3 Fused, 4 Refined - same zone for quest items");
                     }
                 }
-                ui.separator();
-                let ago = ((now - c.last_sync) / 60.0).max(0.0).round() as u64;
-                ui.label(RichText::new(format!("synced {ago} min ago")).small().color(pal.weak));
+                // only when it fits on the line; it isn't worth a second row
+                if ui.max_rect().right() - ui.cursor().left() > 150.0 {
+                    ui.separator();
+                    let ago = ((now - c.last_sync) / 60.0).max(0.0).round() as u64;
+                    ui.label(RichText::new(format!("synced {ago} min ago")).small().color(pal.weak));
+                }
             });
         });
     }
@@ -2546,7 +2566,7 @@ impl App {
                     } else {
                         ui.label(RichText::new("-").color(pal.weak));
                     }
-                    if ui.small_button("Remove").clicked() {
+                    if ui.small_button("🗑 Remove").clicked() {
                         remove = Some(i);
                     }
                     ui.end_row();
@@ -3170,6 +3190,9 @@ impl App {
     }
 
     fn set_tab(&mut self, t: Tab) {
+        if self.tab != t {
+            *self.settings.tip_views.entry(format!("{t:?}")).or_insert(0) += 1;
+        }
         self.tab = t;
         self.tab_history = t == Tab::History;
         if t == Tab::History {
@@ -3515,12 +3538,17 @@ impl App {
         out
     }
 
-    fn ui_lf_conflicts(&self, ui: &mut egui::Ui, pal: &Palette) {
-        let c = self.lf_conflicts();
+    /// The loot filter warning; with `quest`, only the items that quest needs.
+    fn ui_lf_conflicts(&self, ui: &mut egui::Ui, pal: &Palette, quest: Option<&str>) {
+        let mut c = self.lf_conflicts();
+        if let Some(qn) = quest {
+            c.retain(|x| x.2.iter().any(|q| q == qn));
+        }
         if c.is_empty() {
             return;
         }
-        egui::CollapsingHeader::new(RichText::new(format!("⚠ Your loot filter would sell or skip {} item(s) you still need", c.len())).strong().color(pal.warn))
+        let head = if quest.is_some() { format!("⚠ Your loot filter would sell or skip {} item(s) this quest needs", c.len()) } else { format!("⚠ Your loot filter would sell or skip {} item(s) you still need", c.len()) };
+        egui::CollapsingHeader::new(RichText::new(head).strong().color(pal.warn))
             .id_salt("lf_conflicts")
             .default_open(false)
             .show(ui, |ui| {
@@ -3766,12 +3794,16 @@ impl App {
             });
     }
 
-    fn ui_fetch_summary(&self, ui: &mut egui::Ui, pal: &Palette) {
-        let f = self.all_fetches(true);
+    /// Items to take out of storage; with `quest`, only that quest's.
+    fn ui_fetch_summary(&self, ui: &mut egui::Ui, pal: &Palette, quest: Option<&str>) {
+        let mut f = self.all_fetches(true);
+        if let Some(qn) = quest {
+            f.retain(|x| x.quest == qn);
+        }
         if f.is_empty() {
             return;
         }
-        egui::CollapsingHeader::new(RichText::new(format!("🏦 {} item(s) to take out of storage for hand-ins you're ready for", f.len())).strong().color(pal.amber))
+        egui::CollapsingHeader::new(RichText::new(format!("🏦 {} item(s) to take out of storage for {}", f.len(), if quest.is_some() { "this quest's next hand-in" } else { "hand-ins you're ready for" })).strong().color(pal.amber))
             .id_salt("fetch_summary")
             .default_open(true)
             .show(ui, |ui| {

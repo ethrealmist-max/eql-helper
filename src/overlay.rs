@@ -176,7 +176,7 @@ impl App {
                         .inner_margin(egui::Margin::symmetric(6.0, 1.0))
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
-                            ui.label(RichText::new(if hot { "✋ drag to move" } else { "⠿ EQL Helper" }).size(10.5 * ts).color(Color32::from_gray(if hot { 255 } else { 190 })));
+                            ui.label(RichText::new(if hot { "✋ drag to move" } else { "☰ EQL Helper" }).size(10.5 * ts).color(Color32::from_gray(if hot { 255 } else { 190 })));
                         })
                         .response
                         .interact(egui::Sense::drag());
