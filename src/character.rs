@@ -452,11 +452,14 @@ impl CharStats {
                     self.in_crawl = true;
                 }
                 None => {
-                    // left without finishing: forget an unfinished one with nothing in it
+                    // left without finishing: forget an unfinished one with nothing in it, else note when
+                    // you left (so it can be joined to the run you finish it in)
                     if self.in_crawl {
-                        if let Some(c) = self.crawls.last() {
+                        if let Some(c) = self.crawls.last_mut() {
                             if c.end == 0 && c.kills == 0 {
                                 self.crawls.pop();
+                            } else if c.end == 0 {
+                                c.left = t;
                             }
                         }
                     }
@@ -647,7 +650,7 @@ struct ReadCache {
     stats: CharStats,
 }
 
-const CACHE_V: u32 = 11;
+const CACHE_V: u32 = 12;
 
 /// Like from_log, but remembers where it got to: archives are read once, and of the live
 /// log only the part written since last time. Anything unexpected (a file changed, shrank,
@@ -1188,6 +1191,24 @@ mod tests {
         assert_eq!(cr.kills, 3);
         assert!((cr.kill_xp - 4.5).abs() < 0.01, "{}", cr.kill_xp);
         assert_eq!(cr.end, 200);
+    }
+
+    #[test]
+    fn crawl_left_and_back() {
+        let mut c = CharStats::default();
+        c.feed(100, "You have entered The Ruins of Sebilis 1 (Awakened).");
+        c.feed(110, "You gain experience! (1.5%)");
+        c.feed(160, "You have entered Firiona Vie.");
+        c.feed(400, "You have entered The Ruins of Sebilis 1 (Awakened).");
+        c.feed(410, "You gain experience! (2.0%)");
+        c.feed(500, "You have completed the Dungeon Crawl and earned reward loot!");
+        assert_eq!(c.crawls.len(), 2);
+        assert_eq!((c.crawls[0].end, c.crawls[0].left), (0, 160));
+        assert_eq!((c.crawls[1].start, c.crawls[1].end, c.crawls[1].kills), (400, 500, 1));
+        // joined: one run of 2 kills, 60 s + 100 s inside
+        let j = crate::crawls::effective(&c.crawls, &[100], &[]);
+        assert_eq!(j.len(), 1);
+        assert_eq!((j[0].kills, j[0].secs()), (2, 160));
     }
 
     #[test]

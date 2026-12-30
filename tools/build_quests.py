@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """Build src/quests.json from the EQ Legends wiki.
 
+NOTE (December 2026): the app's own builder is the one to use now - it reads the wiki's standard
+epic layout, the "list" pages (Monk headbands / sashes / robe) and the "parent" / "until" settings
+in src/data/quest_pages.json, none of which this script knows:
+    cargo build --release && target/release/eql_quest_finder update-quests src/quests.json
+This script is kept for reference.
+
 For each quest page: split into stages (section headings), and for every stage work out
   - the NPC you talk to / hand in to (first NPC linked in the stage, else the page's quest giver)
   - items to collect (linked item pages that aren't the stage's reward), with drop zone + mobs

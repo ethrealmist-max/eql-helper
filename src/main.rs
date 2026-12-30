@@ -302,6 +302,21 @@ struct Settings {
     /// the fight history has been rebuilt once with hit times (graphs and dots for old fights)
     #[serde(default)]
     fight_dots_built: bool,
+    /// Dungeon Crawls: unfinished runs (by start) you joined to your next run of the same crawl
+    #[serde(default)]
+    crawl_joins: Vec<i64>,
+    /// Dungeon Crawls: runs you marked as not full runs (left out of the averages)
+    #[serde(default)]
+    crawl_partial: Vec<i64>,
+    /// items you've marked as had that no export can show (in a collection, etc.): item key -> (name, how many)
+    #[serde(default)]
+    have_marked: HashMap<String, (String, u32)>,
+    /// quest steps show their details (where, /way, what to kill) open; off = one line each, opened one by one
+    #[serde(default)]
+    steps_open: bool,
+    /// sub-quests the app has already starred along with their parent (once each), e.g. the Monk robe quests
+    #[serde(default)]
+    subs_seen: Vec<String>,
     /// Home: put each card in whichever column is shorter, so the two sides stay even
     #[serde(default = "yes")]
     home_balance: bool,
@@ -494,6 +509,11 @@ impl Default for Settings {
             home_right: home_right_default(),
             home_balance: true,
             fight_dots_built: false,
+            subs_seen: Vec::new(),
+            steps_open: false,
+            have_marked: HashMap::new(),
+            crawl_joins: Vec::new(),
+            crawl_partial: Vec::new(),
             attn_hidden: Default::default(),
             log_colors: Default::default(),
             exalt_my_classes: false,
@@ -882,7 +902,6 @@ struct App {
     /// quest items we've warned about at loot time (loot filter would sell/skip them), this session
     lf_warned: HashSet<String>,
     spares_ui: spares::SpareUi,
-    sky_ui: pos::SkyUi,
     pin_draft: Option<Pin2>,
     note_edit: std::cell::RefCell<Option<(String, String)>>,
     focused: bool,
@@ -1203,7 +1222,6 @@ impl App {
             patch_busy: false,
             lf_warned: HashSet::new(),
             spares_ui: spares::SpareUi::default(),
-            sky_ui: pos::SkyUi::default(),
             pin_draft: None,
             note_edit: std::cell::RefCell::new(None),
             focused: true,
@@ -3083,6 +3101,17 @@ impl App {
 
     /// Star / unstar a quest. Starring the first one switches "Needed in this zone" to tracked quests.
     fn toggle_track(&mut self, id: &str) {
+        // a quest's sub-quests (the Monk robe quests under the Monk epic) follow it
+        let subs: Vec<String> = self.qdata.quests.iter().filter(|q| q.parent.as_deref() == Some(id)).map(|q| q.id.clone()).collect();
+        let on = !self.settings.tracked.iter().any(|t| t == id);
+        for c in &subs {
+            let has = self.settings.tracked.iter().any(|t| t == c);
+            if on && !has {
+                self.settings.tracked.push(c.clone());
+            } else if !on && has {
+                self.settings.tracked.retain(|t| t != c);
+            }
+        }
         if let Some(i) = self.settings.tracked.iter().position(|t| t == id) {
             self.settings.tracked.remove(i);
         } else {
@@ -3370,7 +3399,9 @@ impl App {
         let k1 = checklist::norm(item);
         let k2 = checklist::norm(&eql_quest_finder::base_name(item));
         let get = |k: &str| self.inv_have.get(k).copied().unwrap_or(0) + self.loot_since_scan.get(k).copied().unwrap_or(0);
-        get(&k1).max(get(&k2))
+        // what you've marked yourself (a collection, anywhere the export can't see) is the least you have
+        let marked = |k: &str| self.settings.have_marked.get(k).map(|m| m.1).unwrap_or(0);
+        get(&k1).max(get(&k2)).max(marked(&k1)).max(marked(&k2))
     }
 
     /// Warning for a quest item your loot filter would sell or skip.
@@ -3379,6 +3410,11 @@ impl App {
     /// Items you own that aren't in your bags/bank export: (item, why).
     fn owned_elsewhere(&self) -> Vec<(String, String)> {
         let mut v = Vec::new();
+        for (name, n) in self.settings.have_marked.values() {
+            if *n > 0 {
+                v.push((name.clone(), "you marked it as had".to_string()));
+            }
+        }
         for c in &self.ach {
             for a in &c.list {
                 for o in &a.objectives {

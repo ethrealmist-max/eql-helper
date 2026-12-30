@@ -10,6 +10,12 @@ impl App {
         let mut select: Option<usize> = None;
         let mut star: Option<String> = None;
         let mut track_click = false;
+        // a sub-quest / parent link clicked last frame
+        if let Some(i) = ui.ctx().data_mut(|d| d.remove_temp::<usize>(egui::Id::new("q_jump"))) {
+            if i < self.qdata.quests.len() {
+                self.qsel = i;
+            }
+        }
         self.ui_turnin_suggest(ui, &pal);
         let h = ui.available_height();
         // the quest list gets wider in a big window, so long names don't wrap
@@ -59,7 +65,15 @@ impl App {
                         }
                         ui.label(RichText::new(title).strong().color(if epic { pal.violet } else if access { pal.teal } else { pal.reward }));
                         for (class, idxs) in quests::group_by_class(&self.qdata, epic) {
-                            let idxs: Vec<usize> = idxs.into_iter().filter(|i| epic || (self.qdata.quests[*i].kind == "access") == access).collect();
+                            // sub-quests (the Monk robe quests) show indented under their parent instead
+                            let idxs: Vec<usize> = idxs.into_iter().filter(|i| self.qdata.quests[*i].parent.is_none() && (epic || (self.qdata.quests[*i].kind == "access") == access)).collect();
+                            let idxs: Vec<usize> = idxs
+                                .into_iter()
+                                .flat_map(|i| {
+                                    let id = self.qdata.quests[i].id.clone();
+                                    std::iter::once(i).chain(self.qdata.quests.iter().enumerate().filter(move |(_, c)| c.parent.as_deref() == Some(id.as_str())).map(|(ci, _)| ci))
+                                })
+                                .collect();
                             let cc = class_color(&class, &pal, night);
                             let shown: Vec<usize> = idxs
                                 .into_iter()
@@ -84,13 +98,22 @@ impl App {
                                     (Some(l), Some(m)) if l < m => format!("  (lvl {m}+)"),
                                     _ => String::new(),
                                 };
-                                let label = format!("{}{} {}  {d}/{t}{low}", if mine { "🎯 " } else { "" }, icons::class(&q.class), if epic { q.class.clone() } else { q.name.clone() });
+                                let sub = q.parent.is_some();
+                                let label = if sub {
+                                    format!("› {}  {d}/{t}", q.name)
+                                } else {
+                                    format!("{}{} {}  {d}/{t}{low}", if mine { "🎯 " } else { "" }, icons::class(&q.class), if epic { q.class.clone() } else { q.name.clone() })
+                                };
                                 let txt = RichText::new(label).color(if d == t && t > 0 { pal.good } else { cc });
                                 let txt = if mine { txt.strong() } else { txt };
                                 // star on the left, the name wraps beside it (long names used to drop below the star)
+                                let txt = if sub { txt.small() } else { txt };
                                 ui.horizontal_top(|ui| {
                                     ui.set_max_width(list_w - 8.0);
                                     ui.spacing_mut().item_spacing.x = 2.0;
+                                    if sub {
+                                        ui.add_space(16.0);
+                                    }
                                     if self.star_button(ui, &pal, &q.id) {
                                         star = Some(q.id.clone());
                                     }
@@ -153,6 +176,16 @@ impl App {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         self.note_button(ui, &q.id, &q.name);
                         ui.checkbox(&mut self.q_hide_done, "Hide done steps");
+                        if ui
+                            .checkbox(&mut self.settings.steps_open, "Show all details")
+                            .on_hover_text("Open every step's details (where to go, /way buttons, what to kill). Off: each step shows one line and ⏵ details opens it")
+                            .changed()
+                        {
+                            // forget the steps opened or closed one by one
+                            let g = ui.ctx().data(|d| d.get_temp::<u64>(egui::Id::new("step_gen")).unwrap_or(0));
+                            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("step_gen"), g + 1));
+                            self.save_settings();
+                        }
                         let on = self.is_tracked(&q.id);
                         let tb = egui::Button::new(RichText::new(if on { "★ Tracking" } else { "★ Track" }).color(if on { pal.amber } else { pal.weak }))
                             .stroke(egui::Stroke::new(1.0_f32, if on { pal.amber } else { pal.weak }))
@@ -214,6 +247,8 @@ impl App {
                 });
                 self.ui_quest_checks(ui, &pal, &q);
                 self.ui_combo(ui, &pal, &q.id);
+                self.ui_subquests(ui, &pal, &q);
+                self.ui_before(ui, &pal, &q);
                     });
                 ui.add_space(6.0);
                 egui::ScrollArea::vertical().id_salt(("qsteps", self.qsel)).max_height(h - 110.0).auto_shrink([false; 2]).show(ui, |ui| {
@@ -237,6 +272,22 @@ impl App {
                                         self.ent(ui, r, sources::Ent::Item, RichText::new(r).color(pal.item));
                                     });
                                 }
+                                if !s.guide.trim().is_empty() {
+                                    egui::CollapsingHeader::new(RichText::new("📖 How to do this stage (EQL wiki)").small().color(pal.accent))
+                                        .id_salt((&q.id, si, "guide"))
+                                        .default_open(false)
+                                        .show(ui, |ui| {
+                                            for line in s.guide.lines() {
+                                                let l = line.trim();
+                                                if l.is_empty() {
+                                                    ui.add_space(4.0);
+                                                    continue;
+                                                }
+                                                let txt = RichText::new(l).small();
+                                                ui.add(egui::Label::new(if l.starts_with('•') { txt } else { txt.color(ui.visuals().text_color()) }).wrap());
+                                            }
+                                        });
+                                }
                                 for (met, t, src) in &fstat {
                                     let col = match met { Some(true) => pal.good, Some(false) => pal.warn, None => pal.amber };
                                     let icon = match met { Some(true) => "✔", Some(false) => "⚠", None => "?" };
@@ -251,7 +302,19 @@ impl App {
                                         self.fetch_line(ui, &pal, &self.stage_fetches(&q, si));
                                     }
                                     self.step_row(ui, &pal, &id, &st.kind, &st.text, st.zone.as_deref(), st.area.as_deref(), st.note.as_deref().unwrap_or(""), &st.way, st.way_note.as_deref(), &st.links, if st.kind == "collect" { st.item.as_deref().and_then(|i| self.lf_warn_for(i, self.cl_progress.is_done(&id))) } else { None }, None, (&st.kill_list(), st.kill_unnamed(), st.item.as_deref()), &mut toggles, &mut copied);
-                                    self.hint_line(ui, &pal, st, self.cl_progress.is_done(&id));
+                                    if let Some(w) = &st.warn {
+                                        self.step_alert(ui, &pal, w, self.cl_progress.is_done(&id));
+                                    }
+                                    if self.step_open(ui.ctx(), &id).1 {
+                                        self.hint_line(ui, &pal, st, self.cl_progress.is_done(&id));
+                                        for c in &st.checks {
+                                            ui.horizontal_wrapped(|ui| {
+                                                ui.add_space(30.0);
+                                                ui.label(RichText::new("📖 check:").small().strong().color(pal.amber)).on_hover_text("From the wiki page of this step's NPC or item - something the quest page itself doesn't say");
+                                                ui.add(egui::Label::new(RichText::new(c).small().color(pal.amber)).wrap());
+                                            });
+                                        }
+                                    }
                                 }
                             });
                     }
@@ -270,6 +333,13 @@ impl App {
             }
         }
         self.finish_toggles(ui, toggles, copied);
+    }
+
+    /// Whether a step's details are open: what you set for that step, else "Show all details".
+    pub(crate) fn step_open(&self, ctx: &egui::Context, id: &str) -> (egui::Id, bool) {
+        let gen = ctx.data(|d| d.get_temp::<u64>(egui::Id::new("step_gen")).unwrap_or(0));
+        let key = egui::Id::new(("step_open", id, gen));
+        (key, ctx.data(|d| d.get_temp::<bool>(key)).unwrap_or(self.settings.steps_open))
     }
 
     pub(crate) fn step_row(
@@ -306,6 +376,8 @@ impl App {
         let fixed_text = corr.as_ref().and_then(|c| c.text.clone());
         let text: &str = fixed_text.as_deref().unwrap_or(text);
         let here = matches!((zone, self.current_zone.as_deref()), (Some(a), Some(b)) if game::same_zone(a, b));
+        // open or folded: what you set for this step, else "Show all details"
+        let (open_key, open) = self.step_open(ui.ctx(), id);
         ui.horizontal_wrapped(|ui| {
             let mut d = mark.done;
             if ui.checkbox(&mut d, "").changed() {
@@ -363,7 +435,21 @@ impl App {
                 let soft = w.starts_with("✔");
                 ui.label(RichText::new(w).small().strong().color(if soft { pal.amber } else { pal.warn }));
             }
+            // the how-to under the step folds away: one line per step unless you open it
+            let tip = if open { "Hide this step's details" } else { "Show how to do this step: where to go, /way buttons, what to kill" };
+            if ui.add(egui::Button::new(RichText::new(if open { "⏷ hide details" } else { "⏵ details" }).small().color(pal.accent)).frame(false)).on_hover_text(tip).clicked() {
+                ui.ctx().data_mut(|d| d.insert_temp(open_key, !open));
+            }
         });
+        if !open {
+            // your own note stays visible
+            self.note_line(ui, id, 30.0);
+            ui.add_space(2.0);
+            let r = ui.available_rect_before_wrap();
+            ui.painter().line_segment([egui::pos2(r.left() + 30.0, r.top()), egui::pos2(r.right() - 10.0, r.top())], egui::Stroke::new(1.0_f32, pal.weak.linear_multiply(0.25)));
+            ui.add_space(3.0);
+            return;
+        }
         if !mark.done && self.settings.plain_steps {
             if let Some(p) = self.plain_step(id) {
                 ui.horizontal_wrapped(|ui| {
@@ -574,6 +660,11 @@ impl App {
             if ui.checkbox(&mut self.settings.route_hide_done, "Hide done steps").changed() {
                 self.save_settings();
             }
+            if ui.checkbox(&mut self.settings.steps_open, "Show all details").on_hover_text("Open every step's details. Off: one line each, ⏵ details opens a step").changed() {
+                let g = ui.ctx().data(|d| d.get_temp::<u64>(egui::Id::new("step_gen")).unwrap_or(0));
+                ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("step_gen"), g + 1));
+                self.save_settings();
+            }
             if let Some(z) = self.current_zone.clone() {
                 if ui.button(RichText::new(format!("📍 Jump to {z}")).color(pal.reward)).clicked() {
                     self.scroll_to_zone = true;
@@ -632,6 +723,9 @@ impl App {
                             None
                         };
                         self.step_row(ui, &pal, &st.id, &st.kind, &st.text, zone, st.area.as_deref(), &st.note, &st.way, st.way_note.as_deref(), &st.links, warn, Some((prefix, col)), (&st.kills, st.kill_unnamed, st.item.as_deref()), &mut toggles, &mut copied);
+                        if let Some(w) = &st.alert {
+                            self.step_alert(ui, &pal, w, self.cl_progress.is_done(&st.id));
+                        }
                     }
                 });
                 if !scrolled {
@@ -1309,5 +1403,95 @@ impl App {
             f.ready = all_have;
         }
         out
+    }
+}
+
+impl App {
+    /// Sub-quests of this quest (the Monk robe quests under the Monk epic), or the quest this one is part of.
+    pub(crate) fn ui_subquests(&self, ui: &mut egui::Ui, pal: &Palette, q: &quests::Quest) {
+        let jump = |ui: &mut egui::Ui, i: usize| ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("q_jump"), i));
+        if let Some(pid) = &q.parent {
+            if let Some((pi, p)) = self.qdata.quests.iter().enumerate().find(|(_, x)| &x.id == pid) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("🔗 Part of").small().color(pal.weak));
+                    if ui.link(RichText::new(&p.name).small().color(pal.accent)).clicked() {
+                        jump(ui, pi);
+                    }
+                    ui.label(RichText::new("- starring that quest stars this one too").small().color(pal.weak));
+                });
+            }
+            return;
+        }
+        let kids: Vec<(usize, &quests::Quest)> = self.qdata.quests.iter().enumerate().filter(|(_, c)| c.parent.as_deref() == Some(q.id.as_str())).collect();
+        if kids.is_empty() {
+            return;
+        }
+        egui::Frame::none().stroke(egui::Stroke::new(1.0_f32, pal.violet.linear_multiply(0.5))).rounding(8.0).inner_margin(egui::Margin::symmetric(10.0, 6.0)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            // what the sub-quests make, and which step of this quest uses it
+            let makes: Vec<String> = kids.iter().filter_map(|(_, c)| c.rewards.last().cloned().or_else(|| c.stages.last().and_then(|s| s.reward.clone()))).collect();
+            let head = match makes.last() {
+                Some(m) => format!("🔗 Sub-quests for the {m}"),
+                None => "🔗 Sub-quests".to_string(),
+            };
+            ui.label(RichText::new(head).strong().color(pal.violet));
+            ui.label(RichText::new("Their items are tracked with this quest. You can also skip them if you get the item another way - the quest's own step says how.").small().color(pal.weak));
+            for (i, c) in &kids {
+                let (d, t) = self.qdata.counts(c, &self.cl_progress);
+                ui.horizontal(|ui| {
+                    let frac = if t == 0 { 0.0 } else { d as f32 / t as f32 };
+                    ui.add(egui::ProgressBar::new(frac).desired_width(90.0).text(format!("{d}/{t}")));
+                    if ui.link(RichText::new(&c.name).color(if d == t && t > 0 { pal.good } else { pal.accent })).on_hover_text("Open this quest").clicked() {
+                        jump(ui, *i);
+                    }
+                    if let Some(r) = c.stages.last().and_then(|s| s.reward.clone()) {
+                        ui.label(RichText::new(format!("-> {r}")).small().color(pal.item));
+                    }
+                });
+            }
+        });
+        ui.add_space(4.0);
+    }
+
+    /// The wiki's "Before you start" notes: warnings, the fights to plan for, faction needs.
+    pub(crate) fn ui_before(&self, ui: &mut egui::Ui, pal: &Palette, q: &quests::Quest) {
+        if q.before.is_empty() {
+            return;
+        }
+        egui::CollapsingHeader::new(RichText::new(format!("⚠ Before you start ({} notes from the EQL wiki)", q.before.len())).color(pal.amber))
+            .id_salt(("before", &q.id))
+            .default_open(false)
+            .show(ui, |ui| {
+                for l in &q.before {
+                    let t = l.trim();
+                    if t.is_empty() {
+                        continue;
+                    }
+                    let rt = RichText::new(t).small();
+                    let rt = if t.starts_with("Faction:") { rt.color(pal.orange) } else if t.ends_with(':') { rt.strong() } else { rt };
+                    ui.add(egui::Label::new(rt).wrap());
+                }
+            });
+    }
+}
+
+impl App {
+    /// A step's must-read warning: red, boxed, always shown (dimmed once the step is done).
+    pub(crate) fn step_alert(&self, ui: &mut egui::Ui, pal: &Palette, w: &str, done: bool) {
+        let col = if done { pal.weak } else { pal.warn };
+        egui::Frame::none()
+            .fill(col.linear_multiply(0.12))
+            .stroke(egui::Stroke::new(1.5_f32, col))
+            .rounding(6.0)
+            .inner_margin(egui::Margin::symmetric(10.0, 6.0))
+            .outer_margin(egui::Margin { left: 30.0, right: 10.0, top: 0.0, bottom: 0.0 })
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                for (i, line) in w.lines().enumerate() {
+                    let t = RichText::new(if i == 0 { format!("⚠ {line}") } else { line.to_string() }).color(col);
+                    ui.add(egui::Label::new(if i == 0 { t.strong() } else { t }).wrap());
+                }
+            });
+        ui.add_space(3.0);
     }
 }

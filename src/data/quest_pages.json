@@ -1,5 +1,5 @@
 {
- "about": "The wiki pages the quest data is built from (the epics are added on top). The app downloads this file from GitHub when you update quest data, so new quests don't need a new version of the app.",
+ "about": "The wiki pages the quest data is built from (the epics are added on top). The app downloads this file from GitHub when you update quest data, so new quests don't need a new version of the app. Optional per quest: \"parent\" shows it under another quest (the Monk robe quests under the Monk epic), \"until\" keeps stages up to the one whose name or reward has that text, \"layout\": \"list\" reads the page as \"turn these in to NPC\" sections with item bullets.",
  "quests": [
   {
    "id": "war_pikes",
@@ -105,6 +105,35 @@
    "class": "Nektropos Castle",
    "kind": "access",
    "page": "The Betrayer"
+  },
+  {
+   "id": "mnk_headbands",
+   "name": "Monk Headband Quests (to the Purple Headband)",
+   "class": "Monk",
+   "kind": "class",
+   "page": "Monk Headband Quests",
+   "parent": "epic_monk",
+   "until": "Purple Headband",
+   "layout": "list"
+  },
+  {
+   "id": "mnk_sashes",
+   "name": "Monk Sash Quests (to the Red Sash of Order)",
+   "class": "Monk",
+   "kind": "class",
+   "page": "Monk Sash Quests",
+   "parent": "epic_monk",
+   "until": "Red Sash of Order",
+   "layout": "list"
+  },
+  {
+   "id": "mnk_lost_circle",
+   "name": "Robe of the Lost Circle (Monks of the Whistling Fist)",
+   "class": "Monk",
+   "kind": "class",
+   "page": "Monks of The Whistling Fist",
+   "parent": "epic_monk",
+   "layout": "list"
   }
  ]
 }

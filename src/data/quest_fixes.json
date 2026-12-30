@@ -8484,7 +8484,7 @@
   {
    "quest": "mnk_shackles",
    "stage": "(Bronze)",
-   "source": "eqlwiki Monk Shackle Quests + P99 + Allakhazam",
+   "source": "eqlwiki Monk Shackle Quests + P99 + Allakhazam; eqlwiki 2026-12-26 (Tektite now in Cabilis, Scarlet Stone from Tomar's Terrorfields)",
    "set_stage": {
     "giver": "Master Niska"
    },
@@ -8657,8 +8657,8 @@
      "text": "A Scarlet Stone",
      "item": "A Scarlet Stone",
      "count": 1,
-     "zone": "Firiona Vie",
-     "note": "A drolvarg scavenger in Firiona Vie",
+     "zone": "Tomar's Terrorfields",
+     "note": "A drolvarg scavenger in Tomar's Terrorfields",
      "way": null,
      "how": [
       {
@@ -8666,7 +8666,7 @@
        "mobs": [
         "a drolvarg scavenger"
        ],
-       "zone": "Firiona Vie"
+       "zone": "Tomar's Terrorfields"
       }
      ],
      "links": []
@@ -8747,22 +8747,25 @@
      "text": "Carnelian ×2",
      "item": "Carnelian",
      "count": 2,
-     "zone": "The Overthere",
+     "zone": null,
      "how": [
       {
        "how": "buy",
-       "npc": "Tin Merchant IV",
-       "zone": "The Overthere",
-       "detail": "gem vendor"
+       "detail": "any gem vendor"
       }
      ]
     },
     {
      "kind": "turnin",
-     "text": "Give 2 Carnelians to Tektite, the gargoyle guard inside The Overthere Outpost (invis + sneak through the main tunnel if he is KOS) -> Tektite Fragment",
+     "text": "Give 2 Carnelians to Tektite, the gargoyle guard in Cabilis (-184, 321) - he wants new eyes -> Tektite Fragment",
      "npc": "Tektite",
-     "zone": "The Overthere",
-     "reward": "Tektite Fragment"
+     "zone": "Cabilis",
+     "reward": "Tektite Fragment",
+     "way": [
+      "Tektite",
+      "-184, 321",
+      "known"
+     ]
     },
     {
      "kind": "collect",
@@ -8807,7 +8810,7 @@
   {
    "quest": "mnk_shackles",
    "stage": "(Steel)",
-   "source": "eqlwiki Monk Shackle Quests + P99 + Allakhazam",
+   "source": "eqlwiki Monk Shackle Quests + P99 + Allakhazam; eqlwiki 2026-12-26 (key names and drops)",
    "set_stage": {
     "giver": "an iksar slave"
    },
@@ -8864,11 +8867,11 @@
     },
     {
      "kind": "collect",
-     "text": "Nickel Key",
-     "item": "Nickel Key",
+     "text": "A Nickel Key",
+     "item": "A Nickel Key",
      "count": 1,
      "zone": "Crypt of Dalnir",
-     "note": "A coerced penkeeper in Crypt of Dalnir",
+     "note": "A coerced penkeeper on the third level of Crypt of Dalnir",
      "way": null,
      "how": [
       {
@@ -8888,11 +8891,11 @@
     },
     {
      "kind": "collect",
-     "text": "Copper Key",
-     "item": "Copper Key",
+     "text": "A Copper Key",
+     "item": "A Copper Key",
      "count": 1,
-     "zone": "Droga",
-     "note": "A goblin interrogator in Droga",
+     "zone": "Temple of Droga",
+     "note": "A goblin interrogator or a goblin penkeeper in the jail area of Temple of Droga",
      "way": [
       "A goblin interrogator",
       "-260, 1177",
@@ -8901,9 +8904,10 @@
      "how": [
       {
        "how": "kill",
-       "zone": "Droga",
+       "zone": "Temple of Droga",
        "mobs": [
-        "A goblin interrogator"
+        "A goblin interrogator",
+        "A goblin penkeeper"
        ],
        "way": [
         "A goblin interrogator",
@@ -8923,46 +8927,13 @@
      "how": [
       {
        "how": "craft",
-       "detail": "combine the Nickel Key and Copper Key in Part of a Large Key"
+       "detail": "combine A Nickel Key and A Copper Key in Part of a Large Key"
       }
-     ]
-    },
-    {
-     "kind": "collect",
-     "text": "A Bronze Key (optional - opens the slave cell)",
-     "item": "A Bronze Key",
-     "count": 1,
-     "zone": "Temple of Droga",
-     "note": "A goblin penkeeper in Temple of Droga",
-     "way": [
-      "A goblin penkeeper",
-      "-260, 1300",
-      "known"
-     ],
-     "how": [
-      {
-       "how": "kill",
-       "zone": "Temple of Droga",
-       "mobs": [
-        "A goblin penkeeper"
-       ],
-       "way": [
-        "A goblin penkeeper",
-        "-260, 1300",
-        "known"
-       ]
-      }
-     ],
-     "links": [
-      [
-       "A Bronze Key (TAKP)",
-       "https://allaclone.takproject.net/item.php?id=12711"
-      ]
      ]
     },
     {
      "kind": "turnin",
-     "text": "Give the Coppernickel Key, Shackle of Copper and Shackle of Bronze to an iksar slave \"Veltar\" in the Frontier Mountains goblin caves -> Shackle of Steel. Careful: his placeholder, a crazed iksar slave, is KOS.",
+     "text": "Give the Coppernickel Key, Shackle of Copper and Shackle of Bronze to an iksar slave \"Veltar\" in the Frontier Mountains goblin caves -> Shackle of Steel. Hail him first and make sure he reacts: a crazed iksar slave is a different NPC",
      "npc": "an iksar slave",
      "zone": "Frontier Mountains",
      "reward": "Shackle of Steel",
@@ -8977,47 +8948,31 @@
   {
    "quest": "mnk_shackles",
    "stage": "(Tynnonium)",
-   "source": "Allakhazam Whistling Fists (quest 1608) + EQL Quest Drop Checklist; the EQL wiki has no page for these yet",
+   "source": "eqlwiki Monk Shackle Quests, Shackle Quest No. 7 (Tynnonium), 2026-12-27",
    "set_stage": {
-    "name": "Shackle Quest No. 7 (Tynnonium)",
-    "summary": "After the Shackle of Steel: three trials (Agility, Patience, Mind), then Veltar in the Dreadlands. The EQL wiki has no walkthrough yet, so these steps come from Allakhazam.",
-    "reward": "Shackle of Tynnonium"
+    "reward": "Shackle of Tynnonium",
+    "summary": "Veltar's three trials. Keep your Shackle of Steel for the tome keeper in Kaesora - he keeps it.",
+    "guide": "Keep your Shackle of Steel for the tome keeper in Kaesora. He keeps it when he gives you a tome.\nThe wiki notes the trial steps and tome solutions follow earlier player accounts; the NPC spots have been seen on Legends, but individual tome assignments and ground spawns still need confirming.\nTome solutions - do only the one for the tome you got, and give the tome and its item together to the NPC in East Cabilis:\n• Dark Black Tome: Skyfire Pumice to Prime Hierophant Vek (top of a pillar in the lava lake in Skyfire Mountains, near 201, 659, -189)\n• Dark Grey Tome: Sarnak Hide to War Baron Eator (bedroom near the Kly, third floor of Dalnir, -218, -197, -177)\n• Dim White Tome: an Earthenware Bowl to Master Bain (water barrel in the froglok village, Swamp of No Hope, -1262, -1411, 28)\n• Faded White Tome: a Mechanical Iksar Tail to Master Raska (from Kwinn's Quest in Firiona Vie)\n• Greyed Tome: the Ring of the Construct to Master Niska (on the ground at the cursed hand spawn in Karnor's Castle, -149, -302, 2)\n• Light Black Tome: a Chokidai Scale to War Baron Eator (left balcony of the fort between the entrance and exit in Chardok, 166, 378, 74)\n• Light Grey Tome: the Kromdul Bracelet to Master Niska (giant mines in Frontier Mountains, 363, 221, -302)\n• Pale White Tome: a Vine Woven Basket to Master Bain (City of Mist stables, map #6, near -245, -620, 2)\n• Pure White Tome: the Sealed Journal to Master Raska (Mines of Nurga: face the waterfall from the entrance, opening on the right, -1972, -1636, -46; levitation helps)\n• Solid Black Tome: the Frozen Soulstone to Prime Hierophant Vek (yeti caves in the Dreadlands)\nKeep the Shackle of Tynnonium for Whistling Fists: Marthor and Gandan Tailfist give it back, the fallen monk in Old Sebilis keeps it."
    },
    "steps": [
     {
      "kind": "talk",
-     "text": "Say \"I am ready for the Trial of Agility\" to Grandmaster Glox in East Cabilis and beat him (about level 59)",
-     "npc": "Grandmaster Glox",
-     "zone": "East Cabilis"
-    },
-    {
-     "kind": "collect",
-     "text": "Mark of Agility",
-     "item": "Mark of Agility",
-     "count": 1,
-     "zone": "East Cabilis",
-     "how": [
-      {
-       "how": "kill",
-       "zone": "East Cabilis",
-       "mobs": [
-        "Grandmaster Glox"
-       ]
-      }
+     "text": "Trial of Patience: find an Iksar master on the mountain just north of the chessboard in Timorous Deep (-5061, 2799, 290) and ask about the trial of patience",
+     "npc": "An Iksar Master",
+     "zone": "Timorous Deep",
+     "way": [
+      "An Iksar Master",
+      "-5061, 2799, 290",
+      "known"
      ]
     },
     {
-     "kind": "talk",
-     "text": "Say \"I am ready for the Trial of Patience\" to Grandmaster Rinmark in Timorous Deep. Wait while he goes Grandmaster -> Master -> plain Rinmark, then kill him",
-     "npc": "Grandmaster Rinmark",
-     "zone": "Timorous Deep"
-    },
-    {
      "kind": "collect",
-     "text": "Mark of Patience",
+     "text": "Wait through both name changes (Grandmaster Rinmark, then Master Rinmark) without attacking - about a minute each. When he is plain Rinmark (level 40), kill him and loot the Mark of Patience",
      "item": "Mark of Patience",
      "count": 1,
      "zone": "Timorous Deep",
+     "note": "If he despawns, start the trial again with the Iksar master",
      "how": [
       {
        "how": "kill",
@@ -9029,67 +8984,193 @@
      ]
     },
     {
-     "kind": "turnin",
-     "text": "Kaesora library, 2nd floor: give the Shackle of Steel to the Tome Keeper. He hands you a book - it names an item, where to get it and who to give it to. Do that for the Mark of Mind",
-     "npc": "Tome Keeper",
-     "zone": "Kaesora",
-     "reward": "Mark of Mind",
-     "note": "The book varies from person to person"
+     "kind": "talk",
+     "text": "Trial of Agility: at the Court of Pain in East Cabilis, ask Grand Master Glox (426, -10, 9) about the trial of agility. When you're ready to fight alone, say I am ready",
+     "npc": "Grand Master Glox",
+     "zone": "East Cabilis",
+     "way": [
+      "Grand Master Glox",
+      "426, -10, 9",
+      "known"
+     ]
     },
     {
      "kind": "collect",
-     "text": "Mark of Mind",
-     "item": "Mark of Mind",
+     "text": "He teleports you to a locked room: hail Master Glox, defeat him (level 40) and loot the Mark of Agility and the Potion of Escape (use the potion to get out to the Field of Bone)",
+     "item": "Mark of Agility",
      "count": 1,
-     "zone": "Kaesora",
+     "zone": "East Cabilis",
      "how": [
       {
-       "how": "quest",
-       "zone": "Kaesora",
-       "npc": "Tome Keeper",
-       "detail": "do what the Tome Keeper's book asks"
+       "how": "kill",
+       "zone": "East Cabilis",
+       "mobs": [
+        "Master Glox"
+       ]
       }
      ]
     },
     {
      "kind": "turnin",
-     "text": "Dreadlands, on the ruins in the desert near the Firiona Vie zone line: give Veltar the three Marks -> Shackle of Tynnonium",
+     "text": "Trial of Peace of Mind: upper floor of the Kaesora library (map #5, 136, -371, -72). Clear an iksar spectre until a tome keeper appears, ask about the trial of peace of mind and give him the Shackle of Steel when he asks (he keeps it) - you get one random tome",
+     "npc": "A tome keeper",
+     "zone": "Kaesora",
+     "way": [
+      "A tome keeper",
+      "136, -371, -72",
+      "known"
+     ]
+    },
+    {
+     "kind": "turnin",
+     "text": "Give your tome and its matching item together to the NPC listed for it in East Cabilis -> Mark of Clarity (the list is in this stage's guide)",
+     "zone": "East Cabilis",
+     "reward": "Mark of Clarity",
+     "note": "Dark Black Tome: Skyfire Pumice to Prime Hierophant Vek (top of a pillar in the lava lake in Skyfire Mountains, near 201, 659, -189) · Dark Grey Tome: Sarnak Hide to War Baron Eator (bedroom near the Kly, third floor of Dalnir, -218, -197, -177) · Dim White Tome: an Earthenware Bowl to Master Bain (water barrel in the froglok village, Swamp of No Hope, -1262, -1411, 28) · Faded White Tome: a Mechanical Iksar Tail to Master Raska (from Kwinn's Quest in Firiona Vie) · Greyed Tome: the Ring of the Construct to Master Niska (on the ground at the cursed hand spawn in Karnor's Castle, -149, -302, 2) · Light Black Tome: a Chokidai Scale to War Baron Eator (left balcony of the fort between the entrance and exit in Chardok, 166, 378, 74) · Light Grey Tome: the Kromdul Bracelet to Master Niska (giant mines in Frontier Mountains, 363, 221, -302) · Pale White Tome: a Vine Woven Basket to Master Bain (City of Mist stables, map #6, near -245, -620, 2) · Pure White Tome: the Sealed Journal to Master Raska (Mines of Nurga: face the waterfall from the entrance, opening on the right, -1972, -1636, -46; levitation helps) · Solid Black Tome: the Frozen Soulstone to Prime Hierophant Vek (yeti caves in the Dreadlands)"
+    },
+    {
+     "kind": "collect",
+     "text": "Mark of Clarity",
+     "item": "Mark of Clarity",
+     "count": 1,
+     "zone": "East Cabilis",
+     "how": [
+      {
+       "how": "quest",
+       "detail": "tome + matching item to the right East Cabilis NPC"
+      }
+     ]
+    },
+    {
+     "kind": "turnin",
+     "text": "Return to Veltar: give him the Mark of Patience, Mark of Agility and Mark of Clarity together in the Dreadlands (394, -4383, 43), near the Tomar's Terrorfields entrance. Levitate up from the hill beside the ruins -> Shackle of Tynnonium",
      "npc": "Veltar",
      "zone": "Dreadlands",
-     "reward": "Shackle of Tynnonium"
+     "reward": "Shackle of Tynnonium",
+     "way": [
+      "Veltar",
+      "394, -4383, 43",
+      "known"
+     ]
     }
    ]
   },
   {
    "quest": "mnk_shackles",
+   "source": "eqlwiki Monk Shackle Quests #7 sub-sections (covered by the stage above)",
+   "drop_stages": [
+    "Trial of Patience",
+    "Trial of Agility",
+    "Trial of Peace of Mind",
+    "Tome solutions",
+    "Return to Veltar"
+   ]
+  },
+  {
+   "quest": "mnk_shackles",
    "stage": "Whistling Fists",
-   "source": "Allakhazam Whistling Fists (quest 1608) + EQL Quest Drop Checklist; the EQL wiki has no page for these yet",
+   "source": "eqlwiki Whistling Fists Quest, 2026-12-28",
    "set_stage": {
-    "name": "Whistling Fists",
-    "summary": "Needs the Shackle of Tynnonium. Get a Flayed Skin Tome and Satchel from Gandan, then fill the satchel with four things: the flute (Field of Bone notes -> Raska -> Balatin), the bone chips (Annaelia Wylassi), Thule Touched Bones (2nd Stupendous Tome -> Vragor -> Zhaoku) and the Faintly Glowing Fist (do this LAST - it eats your shackle). The EQL wiki has no walkthrough yet; steps from Allakhazam.",
-    "reward": "Whistling Fists"
+    "reward": "Whistling Fists",
+    "summary": "Keep the shackle until you have the satchel.",
+    "guide": "Keep the Shackle of Tynnonium until you have the Satchel of Flayed Skin. Marthor and Gandan Tailfist both give it back; the fallen monk in Old Sebilis keeps it.\nCazic-Thule: one player feigned death behind him, used Sneak, then stood up to talk to him, and used a raid instance for both visits. Whether this needs a Monk or a raid instance isn't confirmed.\nZhaoku: a level 55 Cleric/Enchanter/Magician killed him in an instance to avoid competition; he has also been spawned in the public zone."
    },
    "steps": [
     {
      "kind": "talk",
-     "text": "West Cabilis tunnels near the arena (-352, -119, -52): hail Marthor and say \"I have the shackle of Tynnonium\", then hand it over",
-     "npc": "Marthor",
-     "zone": "West Cabilis",
-     "note": "Comments disagree on whether you get the shackle back - check before handing it in"
-    },
-    {
-     "kind": "turnin",
-     "text": "Howling Stones (fall to the bottom near the entrance; Safe Fall helps): give Gandan Tailfist (278, -15, -175) the Shackle of Tynnonium -> Flayed Skin Tome + Satchel of Flayed Skin",
-     "npc": "Gandan Tailfist",
-     "zone": "Howling Stones",
-     "reward": "Satchel of Flayed Skin"
+     "text": "OPTIONAL: buy four Trog Brew from Klok Poklon, second floor of the Tink n' Babble in East Cabilis (913, -85)",
+     "npc": "Klok Poklon",
+     "zone": "East Cabilis",
+     "way": [
+      "Klok Poklon",
+      "913, -85",
+      "known"
+     ],
+     "note": "Only for Marthor, who is unreachable right now"
     },
     {
      "kind": "talk",
-     "text": "Plane of Fear: tell Cazic Thule \"Gandan has failed in his task\" -> a second Flayed Skin Tome listing the four satchel items",
+     "text": "OPTIONAL: find Marthor in the sewers under West Cabilis (-348, 116, or -348, -116 past the forbidden scribe; /tar Marthor). Give him the four brews, then the Shackle of Tynnonium - he gives it back. Marthor is unreachable right now, so you can skip this",
+     "zone": "West Cabilis"
+    },
+    {
+     "kind": "talk",
+     "text": "Howling Stones (Charasis): hail Gandan Tailfist at (300, -25, -176) to receive a Flayed Skin Tome",
+     "npc": "Gandan Tailfist",
+     "zone": "Howling Stones",
+     "reward": "Flayed Skin Tome",
+     "way": [
+      "Gandan Tailfist",
+      "300, -25, -176",
+      "known"
+     ]
+    },
+    {
+     "kind": "turnin",
+     "text": "Give Gandan Tailfist the Shackle of Tynnonium. He gives it back along with a Satchel of Flayed Skin",
+     "npc": "Gandan Tailfist",
+     "zone": "Howling Stones",
+     "reward": "Satchel of Flayed Skin",
+     "way": [
+      "Gandan Tailfist",
+      "300, -25, -176",
+      "known"
+     ]
+    },
+    {
+     "kind": "talk",
+     "text": "Plane of Fear: tell Cazic-Thule \"Gandan has failed in his task\". He gives you a second Flayed Skin Tome. Keep both tomes out of the satchel",
      "npc": "Cazic Thule",
      "zone": "Plane of Fear",
-     "note": "The Shade of Cazic Thule or a harbinger of Fear also works for this step"
+     "reward": "Flayed Skin Tome"
+    },
+    {
+     "kind": "collect",
+     "text": "Human Blood",
+     "item": "Human Blood",
+     "count": 1,
+     "zone": null,
+     "how": [],
+     "note": "For Annaelia Wylassi (Resonant Bone Chips)"
+    },
+    {
+     "kind": "collect",
+     "text": "Jade Inlaid Coffin",
+     "item": "Jade Inlaid Coffin",
+     "count": 1,
+     "zone": null,
+     "how": [],
+     "note": "From a vendor - the Key Master in Plane of Sky sells it"
+    },
+    {
+     "kind": "collect",
+     "text": "Vial of Clear Mana",
+     "item": "Vial of Clear Mana",
+     "count": 1,
+     "zone": null,
+     "how": [],
+     "note": "Made with the Enchanter spell Clarify Mana"
+    },
+    {
+     "kind": "collect",
+     "text": "Essence Emerald",
+     "item": "Essence Emerald",
+     "count": 1,
+     "zone": null,
+     "how": [],
+     "note": "Made with the Necromancer spell Sacrifice"
+    },
+    {
+     "kind": "turnin",
+     "text": "The Feerrott (-2419, 2797), near the Plane of Fear portal: give Annaelia Wylassi all four items together -> Resonant Bone Chips",
+     "npc": "Annaelia Wylassi",
+     "zone": "The Feerrott",
+     "reward": "Resonant Bone Chips",
+     "way": [
+      "Annaelia Wylassi",
+      "-2419, 2797",
+      "known"
+     ]
     },
     {
      "kind": "collect",
@@ -9105,7 +9186,8 @@
         "an Iksar bandit"
        ]
       }
-     ]
+     ],
+     "note": "Iksar bandits in the Field of Bone"
     },
     {
      "kind": "collect",
@@ -9121,73 +9203,84 @@
         "an Iksar bandit"
        ]
       }
+     ],
+     "note": "Iksar bandits in the Field of Bone"
+    },
+    {
+     "kind": "turnin",
+     "text": "East Cabilis: ask Master Raska \"Who is Gandan Tailfist?\" and hand him both halves of the note -> Thin Flute",
+     "npc": "Master Raska",
+     "zone": "East Cabilis",
+     "reward": "Thin Flute"
+    },
+    {
+     "kind": "turnin",
+     "text": "Dreadlands near (975, 9055) - his placeholder is a plaguebone skeleton: give Brother Balatin the Thin Flute",
+     "npc": "Brother Balatin",
+     "zone": "Dreadlands",
+     "way": [
+      "Brother Balatin",
+      "975, 9055",
+      "known"
+     ]
+    },
+    {
+     "kind": "collect",
+     "text": "Kill Brother Balatin (level 61) and loot the Ancient Thin Flute - this is the flute that goes in the satchel",
+     "item": "Ancient Thin Flute",
+     "count": 1,
+     "zone": "Dreadlands",
+     "how": [
+      {
+       "how": "kill",
+       "zone": "Dreadlands",
+       "mobs": [
+        "Brother Balatin"
+       ],
+       "way": [
+        "Brother Balatin",
+        "975, 9055",
+        "known"
+       ]
+      }
      ]
     },
     {
      "kind": "turnin",
-     "text": "Give both halves to Master Raska (behind Glox, East Cabilis) -> Ancient Thin Flute",
-     "npc": "Master Raska",
-     "zone": "East Cabilis",
-     "reward": "Ancient Thin Flute"
-    },
-    {
-     "kind": "turnin",
-     "text": "Dreadlands: charm Brother Balatin and give him the Ancient Thin Flute. He comes back as a level 61 - kill him for the second flute",
-     "npc": "Brother Balatin",
-     "zone": "Dreadlands",
-     "reward": "Ancient Thin Flute"
-    },
-    {
-     "kind": "talk",
-     "text": "The Feerrott, the cave with the Plane of Fear portal (-2419, 2796): hail Annaelia Wylassi and say \"I am interested in that\"",
-     "npc": "Annaelia Wylassi",
-     "zone": "The Feerrott"
+     "text": "Old Sebilis crypt, the small room near the Crypt Caretaker spawn: check you have the Satchel of Flayed Skin, then give a fallen monk (should con indifferent) the Shackle of Tynnonium - this uses it up. He turns into a fallen iksar master",
+     "npc": "A fallen monk",
+     "zone": "Old Sebilis"
     },
     {
      "kind": "collect",
-     "text": "Human Blood",
-     "item": "Human Blood",
+     "text": "Kill the fallen iksar master and loot the Faintly Glowing Fist",
+     "item": "Faintly Glowing Fist",
      "count": 1,
-     "zone": null,
-     "how": []
+     "zone": "Old Sebilis",
+     "how": [
+      {
+       "how": "kill",
+       "zone": "Old Sebilis",
+       "mobs": [
+        "A fallen iksar master"
+       ]
+      }
+     ]
     },
     {
      "kind": "collect",
-     "text": "Jade Inlaid Coffin",
-     "item": "Jade Inlaid Coffin",
+     "text": "Crusader's Coffin - buy from a mortician upstairs near the Necromancer guild in West Cabilis (160, 665)",
+     "item": "Crusader's Coffin",
      "count": 1,
-     "zone": null,
-     "how": [],
-     "note": "Not the Crusader's Coffin"
-    },
-    {
-     "kind": "collect",
-     "text": "Vial of Clear Mana",
-     "item": "Vial of Clear Mana",
-     "count": 1,
-     "zone": null,
-     "how": []
-    },
-    {
-     "kind": "collect",
-     "text": "Essence Emerald",
-     "item": "Essence Emerald",
-     "count": 1,
-     "zone": null,
-     "how": []
-    },
-    {
-     "kind": "turnin",
-     "text": "Give Annaelia Wylassi the Human Blood, Jade Inlaid Coffin, Vial of Clear Mana and Essence Emerald -> Resonant Bone Chips (Remains of Zan-Fi)",
-     "npc": "Annaelia Wylassi",
-     "zone": "The Feerrott",
-     "reward": "Resonant Bone Chips"
-    },
-    {
-     "kind": "talk",
-     "text": "Make a second Stupendous Tome, exactly like Greenmist #7 - each quest uses one up, so you need a second set of the 6 scrolls and the 3 items for a second needle",
-     "npc": null,
-     "zone": "Temple of Droga"
+     "zone": "West Cabilis",
+     "how": [
+      {
+       "how": "buy",
+       "zone": "West Cabilis",
+       "npc": "the mortician"
+      }
+     ],
+     "note": "Keep it for Crusader Vragor"
     },
     {
      "kind": "collect",
@@ -9195,8 +9288,7 @@
      "item": "Illegible Scroll (Vok Na Zov I)",
      "count": 1,
      "zone": "Kaesora",
-     "note": "Second set, for this quest's own Stupendous Tome. Lore, No Drop. In game all six are just \"Illegible Scroll\" - the app tells them apart by item number from /outputfile inventory, so scan your inventory after you loot one. Check your loot filter doesn't sell it.",
-     "way": null,
+     "note": "In the Kaesora library (map #5); clear the placeholders if the raider is absent. Lore, No Drop. Check the Lore tab: you need one of each Vok Na Zov scroll, I to VI. Scrolls whose lore is \"Oracle Scroll\" don't count. In game all six are just \"Illegible Scroll\" - the app tells them apart by item number from /outputfile inventory, so scan your inventory after you loot one. Check your loot filter doesn't sell it.",
      "how": [
       {
        "how": "kill",
@@ -9214,8 +9306,7 @@
      "item": "Illegible Scroll (Vok Na Zov II)",
      "count": 1,
      "zone": "City of Mist",
-     "note": "Second set, for this quest's own Stupendous Tome. Lore, No Drop. In game all six are just \"Illegible Scroll\" - the app tells them apart by item number from /outputfile inventory, so scan your inventory after you loot one. Check your loot filter doesn't sell it.",
-     "way": null,
+     "note": "In the City of Mist stables (map #6); kill the spectral courier until you have all three. Lore, No Drop. Check the Lore tab: you need one of each Vok Na Zov scroll, I to VI. Scrolls whose lore is \"Oracle Scroll\" don't count. In game all six are just \"Illegible Scroll\" - the app tells them apart by item number from /outputfile inventory, so scan your inventory after you loot one. Check your loot filter doesn't sell it.",
      "how": [
       {
        "how": "kill",
@@ -9238,8 +9329,7 @@
      "item": "Illegible Scroll (Vok Na Zov III)",
      "count": 1,
      "zone": "City of Mist",
-     "note": "Second set, for this quest's own Stupendous Tome. Lore, No Drop. In game all six are just \"Illegible Scroll\" - the app tells them apart by item number from /outputfile inventory, so scan your inventory after you loot one. Check your loot filter doesn't sell it.",
-     "way": null,
+     "note": "In the City of Mist stables (map #6). Lore, No Drop. Check the Lore tab: you need one of each Vok Na Zov scroll, I to VI. Scrolls whose lore is \"Oracle Scroll\" don't count. In game all six are just \"Illegible Scroll\" - the app tells them apart by item number from /outputfile inventory, so scan your inventory after you loot one. Check your loot filter doesn't sell it.",
      "how": [
       {
        "how": "kill",
@@ -9262,8 +9352,7 @@
      "item": "Illegible Scroll (Vok Na Zov IV)",
      "count": 1,
      "zone": "City of Mist",
-     "note": "Second set, for this quest's own Stupendous Tome. Lore, No Drop. In game all six are just \"Illegible Scroll\" - the app tells them apart by item number from /outputfile inventory, so scan your inventory after you loot one. Check your loot filter doesn't sell it.",
-     "way": null,
+     "note": "In the City of Mist stables (map #6). Lore, No Drop. Check the Lore tab: you need one of each Vok Na Zov scroll, I to VI. Scrolls whose lore is \"Oracle Scroll\" don't count. In game all six are just \"Illegible Scroll\" - the app tells them apart by item number from /outputfile inventory, so scan your inventory after you loot one. Check your loot filter doesn't sell it.",
      "how": [
       {
        "how": "kill",
@@ -9286,8 +9375,7 @@
      "item": "Illegible Scroll (Vok Na Zov V)",
      "count": 1,
      "zone": "Castle Mistmoore",
-     "note": "Second set, for this quest's own Stupendous Tome. Lore, No Drop. In game all six are just \"Illegible Scroll\" - the app tells them apart by item number from /outputfile inventory, so scan your inventory after you loot one. Check your loot filter doesn't sell it.",
-     "way": null,
+     "note": "In the Mistmoore library. Lore, No Drop. Check the Lore tab: you need one of each Vok Na Zov scroll, I to VI. Scrolls whose lore is \"Oracle Scroll\" don't count. In game all six are just \"Illegible Scroll\" - the app tells them apart by item number from /outputfile inventory, so scan your inventory after you loot one. Check your loot filter doesn't sell it.",
      "how": [
       {
        "how": "kill",
@@ -9310,8 +9398,7 @@
      "item": "Illegible Scroll (Vok Na Zov VI)",
      "count": 1,
      "zone": "Castle Mistmoore",
-     "note": "Second set, for this quest's own Stupendous Tome. Lore, No Drop. In game all six are just \"Illegible Scroll\" - the app tells them apart by item number from /outputfile inventory, so scan your inventory after you loot one. Check your loot filter doesn't sell it.",
-     "way": null,
+     "note": "In the guest room opposite the Mistmoore library. Lore, No Drop. Check the Lore tab: you need one of each Vok Na Zov scroll, I to VI. Scrolls whose lore is \"Oracle Scroll\" don't count. In game all six are just \"Illegible Scroll\" - the app tells them apart by item number from /outputfile inventory, so scan your inventory after you loot one. Check your loot filter doesn't sell it.",
      "how": [
       {
        "how": "kill",
@@ -9330,65 +9417,11 @@
     },
     {
      "kind": "collect",
-     "text": "A Bone Key - a goblin penmaster (Temple of Droga slave pens)",
-     "item": "A Bone Key",
-     "count": 1,
-     "zone": "Temple of Droga",
-     "note": "From a goblin penmaster in the goblin slave pens of Temple of Droga (the penmaster and penkeeper share the pens with the enslaved iksar). You hand this to the enslaved iksar - it's one of only 3 items he wants.",
-     "way": [
-      "A goblin penmaster",
-      "-200, 1315",
-      "known"
-     ],
-     "how": [
-      {
-       "how": "kill",
-       "zone": "Temple of Droga",
-       "mobs": [
-        "A goblin penmaster"
-       ],
-       "way": [
-        "A goblin penmaster",
-        "-200, 1315",
-        "known"
-       ]
-      }
-     ]
-    },
-    {
-     "kind": "collect",
-     "text": "A Bone Necklace - a goblin penmaster (Temple of Droga slave pens)",
-     "item": "A Bone Necklace",
-     "count": 1,
-     "zone": "Temple of Droga",
-     "note": "From a goblin penmaster in the goblin slave pens of Temple of Droga (the penmaster and penkeeper share the pens with the enslaved iksar). You hand this to the enslaved iksar - it's one of only 3 items he wants.",
-     "way": [
-      "A goblin penmaster",
-      "-200, 1315",
-      "known"
-     ],
-     "how": [
-      {
-       "how": "kill",
-       "zone": "Temple of Droga",
-       "mobs": [
-        "A goblin penmaster"
-       ],
-       "way": [
-        "A goblin penmaster",
-        "-200, 1315",
-        "known"
-       ]
-      }
-     ]
-    },
-    {
-     "kind": "collect",
-     "text": "A Stone Key - a goblin penkeeper (Temple of Droga slave pens)",
+     "text": "A Stone Key - a goblin penkeeper (Temple of Droga prison area)",
      "item": "A Stone Key",
      "count": 1,
      "zone": "Temple of Droga",
-     "note": "From a goblin penkeeper in the goblin slave pens of Temple of Droga (the penmaster and penkeeper share the pens with the enslaved iksar). You hand this to the enslaved iksar - it's one of only 3 items he wants.",
+     "note": "One of the three items for the enslaved iksar",
      "way": [
       "A goblin penkeeper",
       "-260, 1300",
@@ -9410,54 +9443,27 @@
      ]
     },
     {
-     "kind": "turnin",
-     "text": "Hand the enslaved iksar just these 3 items - A Bone Key, A Bone Necklace and A Stone Key -> Coarse Iron Needle (the scrolls are NOT handed in; they go in the combine)",
-     "npc": "an enslaved iksar",
-     "zone": "Temple of Droga",
-     "reward": "Coarse Iron Needle",
-     "note": "In the goblin jail/slave pens of Temple of Droga, beside the goblin penkeeper and penmaster and close to Tinmizer's pottery wheel (EQL wiki and TAKP agree on that cluster at about z -252). The EQL wiki says you need A Bronze Key to get into that part of the jail. He shares a spawn with a placeholder (an iksar slave / a crazed iksar slave, also at -215, 1320); TAKP has him at 50% with a 17.5 min respawn, the EQL wiki says the cycle is about 5 minutes. He doesn't aggro - hail him, then hand in the 3 keys.",
-     "way": [
-      "an enslaved iksar",
-      "-198, 1307, -252",
-      "known"
-     ]
-    },
-    {
      "kind": "collect",
-     "text": "Coarse Iron Needle (the enslaved iksar's reward for the 3 items)",
-     "item": "Coarse Iron Needle",
+     "text": "A Bone Key - a goblin penmaster (Temple of Droga prison area)",
+     "item": "A Bone Key",
      "count": 1,
      "zone": "Temple of Droga",
-     "note": "the enslaved iksar's reward for A Bone Key, A Bone Necklace and A Stone Key",
-     "way": null,
-     "how": [
-      {
-       "how": "quest",
-       "zone": "Temple of Droga",
-       "detail": "reward from an enslaved iksar for the 3 items"
-      }
-     ]
-    },
-    {
-     "kind": "collect",
-     "text": "Combine to make the Stupendous Tome: open Tinmizer's Stupendous Contraption (the pottery wheel \"Always Works\", Temple of Droga), put in the Coarse Iron Needle + all 6 Illegible Scrolls (Vok Na Zov I-VI), click Combine -> Stupendous Tome",
-     "item": "Stupendous Tome",
-     "count": 1,
-     "zone": "Temple of Droga",
-     "note": "It's a world container you click on, like a forge - 7 items in total: the needle and the six different scrolls. Nothing else goes in, and no NPC hand-in is needed.",
+     "note": "One of the three items for the enslaved iksar",
      "way": [
-      "Tinmizer's Stupendous Contraption",
-      "-197, 1114, -249",
+      "A goblin penmaster",
+      "-200, 1315",
       "known"
      ],
      "how": [
       {
-       "how": "craft",
+       "how": "kill",
        "zone": "Temple of Droga",
-       "detail": "combine the Coarse Iron Needle + 6 Illegible Scrolls in Tinmizer's Stupendous Contraption",
+       "mobs": [
+        "A goblin penmaster"
+       ],
        "way": [
-        "Tinmizer's Stupendous Contraption",
-        "-197, 1114, -249",
+        "A goblin penmaster",
+        "-200, 1315",
         "known"
        ]
       }
@@ -9465,28 +9471,81 @@
     },
     {
      "kind": "collect",
-     "text": "Crusader's Coffin",
-     "item": "Crusader's Coffin",
+     "text": "A Bone Necklace - a goblin penmaster (Temple of Droga prison area)",
+     "item": "A Bone Necklace",
      "count": 1,
-     "zone": "West Cabilis",
+     "zone": "Temple of Droga",
+     "note": "One of the three items for the enslaved iksar",
+     "way": [
+      "A goblin penmaster",
+      "-200, 1315",
+      "known"
+     ],
      "how": [
       {
-       "how": "buy",
-       "zone": "West Cabilis",
-       "npc": "the mortician"
+       "how": "kill",
+       "zone": "Temple of Droga",
+       "mobs": [
+        "A goblin penmaster"
+       ],
+       "way": [
+        "A goblin penmaster",
+        "-200, 1315",
+        "known"
+       ]
       }
      ]
     },
     {
      "kind": "turnin",
-     "text": "Trakanon's Teeth: give Crusader Vragor the Stupendous Tome and Crusader's Coffin - he tells you Zhaoku is east of Old Sebilis",
-     "npc": "Crusader Vragor",
-     "zone": "Trakanon's Teeth",
-     "reward": null
+     "text": "Give all three to an enslaved iksar in yellow armour in the Droga jail cell (-200, 1300, -252) -> Coarse Iron Needle. The slave caves in Frontier Mountains (-2167, 1632) are another reported spot",
+     "npc": "An enslaved iksar",
+     "zone": "Temple of Droga",
+     "reward": "Coarse Iron Needle",
+     "way": [
+      "An enslaved iksar",
+      "-200, 1300, -252",
+      "known"
+     ]
     },
     {
      "kind": "collect",
-     "text": "Thule Touched Bones",
+     "text": "In the cell across from him, use the Stupendous Contraption (the pottery wheel, -197, 1114, -249): combine the needle and all six scrolls -> Stupendous Tome",
+     "item": "Stupendous Tome",
+     "count": 1,
+     "zone": "Temple of Droga",
+     "how": [
+      {
+       "how": "craft",
+       "detail": "Stupendous Contraption in the Droga jail: Coarse Iron Needle + the six Vok Na Zov scrolls"
+      }
+     ]
+    },
+    {
+     "kind": "talk",
+     "text": "Trakanon's Teeth: hail Crusader Vragor at (-2800, 2785, -337). Answer \"no\", then \"yes\"",
+     "npc": "Crusader Vragor",
+     "zone": "Trakanon's Teeth",
+     "way": [
+      "Crusader Vragor",
+      "-2800, 2785, -337",
+      "known"
+     ]
+    },
+    {
+     "kind": "turnin",
+     "text": "Give Crusader Vragor the Stupendous Tome and the Crusader's Coffin. Zhaoku (level 59, a large raptor) spawns at (-2280, -1815, -350)",
+     "npc": "Crusader Vragor",
+     "zone": "Trakanon's Teeth",
+     "way": [
+      "Crusader Vragor",
+      "-2800, 2785, -337",
+      "known"
+     ]
+    },
+    {
+     "kind": "collect",
+     "text": "Kill Zhaoku and loot the Thule Touched Bones",
      "item": "Thule Touched Bones",
      "count": 1,
      "zone": "Trakanon's Teeth",
@@ -9496,54 +9555,33 @@
        "zone": "Trakanon's Teeth",
        "mobs": [
         "Zhaoku"
-       ]
-      }
-     ],
-     "note": "Zhaoku is level 59"
-    },
-    {
-     "kind": "turnin",
-     "text": "LAST - Old Sebilis crypt: give the Shackle of Tynnonium to a fallen monk. It becomes a fallen iksar master - kill it for the Faintly Glowing Fist. You do NOT get the shackle back",
-     "npc": "a fallen monk",
-     "zone": "Old Sebilis",
-     "reward": "Faintly Glowing Fist"
-    },
-    {
-     "kind": "collect",
-     "text": "Faintly Glowing Fist",
-     "item": "Faintly Glowing Fist",
-     "count": 1,
-     "zone": "Old Sebilis",
-     "how": [
-      {
-       "how": "kill",
-       "zone": "Old Sebilis",
-       "mobs": [
-        "a fallen iksar master"
+       ],
+       "way": [
+        "Zhaoku",
+        "-2280, -1815, -350",
+        "known"
        ]
       }
      ]
     },
     {
      "kind": "collect",
-     "text": "Combine the Ancient Thin Flute, Resonant Bone Chips, Thule Touched Bones and Faintly Glowing Fist in the Satchel of Flayed Skin -> Satchel of Cazic-Thule",
+     "text": "Put the Resonant Bone Chips, Ancient Thin Flute, Faintly Glowing Fist and Thule Touched Bones in the Satchel of Flayed Skin and click Combine -> Satchel of Cazic-Thule",
      "item": "Satchel of Cazic-Thule",
      "count": 1,
-     "zone": null,
      "how": [
       {
        "how": "craft",
-       "detail": "combine in the Satchel of Flayed Skin"
+       "detail": "the four relics in the Satchel of Flayed Skin"
       }
      ]
     },
     {
      "kind": "turnin",
-     "text": "Plane of Fear: give Cazic Thule the Satchel of Cazic-Thule and both Flayed Skin Tomes -> Whistling Fists",
+     "text": "Plane of Fear: give Cazic-Thule the Satchel of Cazic-Thule and both Flayed Skin Tomes together -> Whistling Fists",
      "npc": "Cazic Thule",
      "zone": "Plane of Fear",
-     "reward": "Whistling Fists",
-     "note": "The harbinger of Fear will NOT take the final hand-in"
+     "reward": "Whistling Fists"
     }
    ]
   },
@@ -9653,7 +9691,7 @@
   {
    "quest": "sk_greenmist",
    "stage": "Pain",
-   "source": "eqlwiki Crusader's Tests + P99 Crusader's Tests + Allakhazam",
+   "source": "eqlwiki Crusader's Tests + P99 Crusader's Tests + Allakhazam; eqlwiki 2026-12-28 checklist notes",
    "steps": [
     {
      "kind": "talk",
@@ -9681,7 +9719,7 @@
        ]
       }
      ],
-     "note": "Bandit camp east of Cabilis, north Swamp of No Hope; raiders are common at night. Spawn points 2275, -193 (tree behind the camp) and 2390, 293 (behind the statue). Check each page's lore - you need One through Ten."
+     "note": "Bandit camp east of Cabilis, north Swamp of No Hope; raiders are common at night. Spawn points 2275, -193 (tree behind the camp) and 2390, 293 (behind the statue). Check each page's lore - you need One through Ten. The pages can also be bought on the auction house - check the Lore tab for the page number."
     },
     {
      "kind": "collect",
@@ -9722,17 +9760,17 @@
   {
    "quest": "sk_greenmist",
    "stage": "Zealot",
-   "source": "eqlwiki Crusader's Tests + P99 Crusader's Tests + Allakhazam",
+   "source": "eqlwiki Crusader's Tests + P99 Crusader's Tests + Allakhazam; eqlwiki 2026-12-28 checklist notes",
    "steps": [
     {
      "kind": "talk",
-     "text": "Talk to Lord Qyzar (answer his questions about the year of our birth and our Father)",
+     "text": "Talk to Lord Qyzar and say \"The year is 371 ag and the name of our father is Rile\"",
      "npc": "Lord Qyzar",
      "zone": "East Cabilis"
     },
     {
      "kind": "talk",
-     "text": "Find Grizzle, an Iksar knight - resting near the Cabilis gate, or kill the forest giant in the round building at the giant fort to free him, then speak to him near Cabilis",
+     "text": "Find Grizzle, an Iksar knight - resting near the Cabilis gate, or kill the forest giant in the round building at the giant fort to free him, then speak to him near Cabilis. Say \"Chalp diagram\" to him",
      "npc": "an Iksar knight",
      "zone": "Warsliks Woods"
     },
@@ -9787,7 +9825,7 @@
        ]
       }
      ],
-     "note": "in the water in Warsliks Woods"
+     "note": "In the water in Warsliks Woods; respawns every 5 minutes"
     },
     {
      "kind": "collect",
@@ -9796,6 +9834,10 @@
      "count": 1,
      "zone": "Chardok",
      "how": [
+      {
+       "how": "buy",
+       "detail": "the wiki says to buy one"
+      },
       {
        "how": "kill",
        "zone": "Chardok",
@@ -10376,6 +10418,12 @@
         ]
        }
       ]
+     }
+    },
+    {
+     "match": "Mirror of Self-loathing",
+     "set": {
+      "note": "Also seen dropping from Drusella Sathir in Karnor's Castle (group expedition)"
      }
     }
    ]
@@ -11602,6 +11650,23 @@
      ]
     }
    ]
+  },
+  {
+   "quest": "epic_monk",
+   "source": "the user's own run, matching the EQL wiki Monk Epic Quest stage 7 (2026-12-30)",
+   "warns": [
+    {
+     "match": "give him only the celestial fists (book)",
+     "warn": "Give him ONLY the Celestial Fists (book) - NOT the Demon Fangs with it.\nHe gives you a NEW book with a similar name: the Book of Celestial Fists. Keep the fangs for the next step."
+    },
+    {
+     "match": "give the book of celestial fists and demon fangs",
+     "warn": "Do the Kaiaren hand-ins in exactly this order:\n1. Give ONLY the Celestial Fists (book) to the MAD Kaiaren (-1609, -2679). He gives you the same book back and attacks.\n2. Run to the SANE Kaiaren in the hut by the lake (305, 2470) and give him ONLY that same book - NOT the fangs with it. He gives you a NEW book with a similar name, the Book of Celestial Fists.\n3. Only then give the sane Kaiaren the Demon Fangs together with the new Book of Celestial Fists.",
+     "note": "The wiki adds: if the fangs went in with the first book by mistake, giving him the Book of Celestial Fists still finishes the quest."
+    }
+   ]
   }
- ]
+ ],
+ "_updated": "2026-12-29: Monk Shackle #5-#7 and Whistling Fists from the current wiki; Crusader's Tests checklist notes",
+ "about": " A fix with \"warns\" puts a red must-read warning on the steps whose text contains \"match\" (it applies to every page layout)."
 }

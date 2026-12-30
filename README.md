@@ -46,7 +46,9 @@ in the app for an explanation, or press **F1** for the full glossary.
 
 ### 📜 Quests
 - Iksar class quests, the Di'Zok rings, every Epic 1.0, Nektropos Castle access and more, step by step from
-  the EQL wiki (plus TAKP and Allakhazam for spawn points and drops).
+  the EQL wiki (plus TAKP and Allakhazam for spawn points and drops). Each epic follows the wiki's
+  checklist stage by stage, with the walkthrough for each stage and a "Before you start" box. The Monk
+  epic includes the headband, sash and Robe of the Lost Circle quests as sub-quests.
 - Every step has a plain-English line, 📍 buttons that copy a `/way`, and right-click links to the wiki,
   Allakhazam and TAKP.
 - Steps tick themselves off from your log: items looted, hand-ins, NPC replies.

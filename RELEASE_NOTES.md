@@ -1,3 +1,57 @@
+EQL Helper 1.8.0
+
+- Quest data rebuilt from the EQL wiki as it is today (December 29).
+- All 16 Epic 1.0s now come straight from the wiki's new standard epic pages, step for step:
+  - "Items you can get any time" first, each marked with the stage that needs it.
+  - Then every stage of the wiki's checklist, with NPC spots from the walkthrough.
+  - Each stage has a "How to do this stage" section with the wiki's walkthrough for it.
+  - Each epic has a "Before you start" box with the wiki's warnings, the fights to plan for and
+    who needs what faction. Factions the wiki names (Druid, Paladin, Ranger) are checked against
+    your /outputfile faction export.
+- Monk Epic: the Robe of the Lost Circle quests are now sub-quests under it - the headband quests
+  up to the Purple Headband, the sash quests up to the Red Sash of Order, and the robe itself (Brother
+  Qwinn, Brother Zephyl and the tailoring combine). They're listed under the Monk epic, its page
+  shows their progress, and starring the epic stars them too, so their items are tracked.
+- Monk Shackle #7 (Tynnonium) follows the wiki: the third mark is now the Mark of Clarity, from the
+  item that matches your random tome (all ten tomes are listed in the stage's guide).
+- Whistling Fists follows the rewritten wiki page: Marthor is optional (he can't be reached right
+  now), Gandan Tailfist's new spot, and Brother Balatin is killed for the Ancient Thin Flute.
+- Monk Shackles #5 and #6: Tektite is now in Cabilis, the Scarlet Stone comes from Tomar's
+  Terrorfields, and the keys are A Nickel Key and A Copper Key (the optional Bronze Key is gone).
+- Crusader's Tests: the wiki's new tips - the two things to say for the Test of the Zealot, the
+  Scroll in a Bottle's 5-minute respawn, Pages of a Tome from the auction house, and the Mirror of
+  Self-Loathing also dropping from Drusella Sathir.
+- Warrior Pikes now include Champion's Mancatcher (#6), Warlord Mancatcher (#7) and Pride of the
+  Legion (#8), which the wiki has added.
+- Ticked steps carry over: the app re-finds each tick by its item or NPC when steps move.
+- Monk Epic, the Kaiaren hand-ins: each step points at the right Kaiaren (mad in the ruins, sane in
+  the hut by the lake), and red warnings spell out the exact order - the book alone to the mad one,
+  that same book alone to the sane one for the Book of Celestial Fists, and only then the fangs with
+  the new book.
+- Quest data now looks one step deeper: every step is checked against the wiki pages of its NPCs
+  and items. What those pages say that the quest page doesn't shows on the step as a "📖 check"
+  (open its details), for example:
+  - Red Sash of Order: both monks it drops from can't be attacked, so the sash quests are the way.
+  - Necromancer Epic: the bone golem's page says it doesn't spawn on EQL servers.
+  - Flowing Black Robe: Vekis is possibly not in game yet.
+  - Di'Zok Ring 2: the hand-ins now name the right zones (Temple of Droga, Frontier Mountains,
+    Warsliks Woods) instead of all Chardok.
+- Steps can carry a red must-read warning that shows even when the step's details are folded.
+- Quest steps are one line each now. "⏵ details" on a step opens how to do it (the plain-English
+  line, /way buttons, what to kill, the wiki's notes), and "Show all details" at the top of a quest
+  (or the trip planner) opens them all. Your own notes on a step always show.
+- Dungeon Crawls: had to leave a crawl and go back in to finish it? Under Home > Dungeon Crawls >
+  Your runs (and in This session), "🔗 Join with next run" adds the unfinished part to the run you
+  finished, so kills, experience and loot count as one run and only the time inside counts. "✖ Split"
+  undoes it. "Not a full run" keeps a run listed but out of the averages. The app now notes when
+  you zone out of an unfinished crawl (your logs are read again once to pick this up).
+- Plane of Sky always covers all 16 classes, since the goal is unlocking every primary class. The
+  top shows how many classes are finished and the tests done across them all. Your classes come
+  first, and finished classes (unlock done or every test done) fold away at the bottom.
+- Plane of Sky: click ○ next to an item to mark that you have it - for things in a collection or
+  anywhere /outputfile can't see. Your marks stay through new exports and count everywhere the app
+  checks what you have; click the ✔ again to clear one.
+
 EQL Helper 1.7.7
 
 - Doing the Rogue Epic 1.0 and Guise of the Coercer together: track both and each quest's page shows

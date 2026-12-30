@@ -163,6 +163,17 @@ impl App {
         self.track_window(ctx);
         self.update_title(ctx);
         // once: rebuild the fight history from the logs so old fights get graphs and hit dots too
+        // a new sub-quest (from an update) is starred if its parent already is - once, so un-starring it sticks
+        let new_subs: Vec<(String, String)> = self.qdata.quests.iter().filter_map(|q| q.parent.as_ref().map(|p| (q.id.clone(), p.clone()))).filter(|(id, _)| !self.settings.subs_seen.contains(id)).collect();
+        if !new_subs.is_empty() {
+            for (id, parent) in new_subs {
+                if self.settings.tracked.contains(&parent) && !self.settings.tracked.contains(&id) {
+                    self.settings.tracked.push(id.clone());
+                }
+                self.settings.subs_seen.push(id);
+            }
+            self.save_settings();
+        }
         if !self.settings.fight_dots_built && !self.combat_ui.auto_tried && !self.combat.history.is_empty() && !self.combat_ui.rebuilding {
             self.combat_ui.auto_tried = true;
             self.status = "Adding graphs and hit dots to your past fights from your logs (in the background)...".into();

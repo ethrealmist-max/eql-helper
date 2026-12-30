@@ -79,10 +79,6 @@ fn same(a: &str, b: &str) -> bool {
     a == b
 }
 
-#[derive(Default)]
-pub struct SkyUi {
-    pub all: bool,
-}
 
 impl App {
     /// The "Primary Class Unlock - <class>" achievement objective for this reward, if your export has it.
@@ -130,17 +126,27 @@ impl App {
         self.chr.classes.iter().map(|c| character::class_name(c)).collect()
     }
 
+    /// The class's "Primary Class Unlock" achievement is complete.
+    fn sky_unlocked(&self, class: &str) -> bool {
+        let want = format!("primary class unlock - {}", class.to_lowercase().replace("shadow knight", "shadowknight"));
+        self.ach.iter().flat_map(|k| k.list.iter()).any(|a| a.done && a.name.to_lowercase().replace("shadow knight", "shadowknight") == want)
+    }
+
+    /// A class is finished when its unlock is done or every one of its Sky tests is.
+    pub(crate) fn sky_class_done(&self, c: &SkyClass) -> bool {
+        self.sky_unlocked(&c.class) || c.tests.iter().all(|t| self.sky_done(&c.class, t).0)
+    }
+
+    /// (tests done, tests) across all 16 classes - the point of Sky is unlocking every primary class.
+    /// A finished class counts all its tests as done.
     pub(crate) fn sky_counts(&self) -> (usize, usize) {
-        let mine = self.sky_my_classes();
         let mut d = 0;
         let mut t = 0;
         for c in &data().classes {
-            if !mine.is_empty() && !mine.iter().any(|m| m.eq_ignore_ascii_case(&c.class)) {
-                continue;
-            }
+            let fin = self.sky_class_done(c);
             for x in &c.tests {
                 t += 1;
-                if self.sky_done(&c.class, x).0 {
+                if fin || self.sky_done(&c.class, x).0 {
                     d += 1;
                 }
             }
@@ -154,7 +160,8 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("☁ Plane of Sky class tests").strong().size(16.0).color(pal.quest));
             let (dn, t) = self.sky_counts();
-            ui.label(RichText::new(format!("{dn}/{t} done for {}", if mine.is_empty() { "all classes".to_string() } else { mine.join(" / ") })).color(pal.weak));
+            let fin = d.classes.iter().filter(|c| self.sky_class_done(c)).count();
+            ui.label(RichText::new(format!("{fin}/{} classes finished · {dn}/{t} tests", d.classes.len())).color(if dn == t && t > 0 { pal.good } else { pal.weak }));
             crate::sources::link_to(ui, RichText::new("📖 EQL wiki: Plane of Sky").small(), &d.source);
         });
         ui.label(
@@ -166,12 +173,17 @@ impl App {
             .small()
             .color(pal.weak),
         );
-        ui.horizontal(|ui| {
-            ui.radio_value(&mut self.sky_ui.all, false, "My classes");
-            ui.radio_value(&mut self.sky_ui.all, true, "All 16 classes");
-        });
+        ui.label(
+            RichText::new("Click ○ next to an item to mark that you have it - for things in a collection or anywhere /outputfile can't see. Your marks stay through new exports; click ✔ again to clear one.")
+                .small()
+                .color(pal.weak),
+        );
         ui.separator();
-        let show: Vec<&SkyClass> = d.classes.iter().filter(|c| self.sky_ui.all || mine.is_empty() || mine.iter().any(|m| m.eq_ignore_ascii_case(&c.class))).collect();
+        // every class still to unlock (yours first), then the finished ones folded away at the bottom
+        let is_mine = |c: &SkyClass| mine.iter().any(|m| m.eq_ignore_ascii_case(&c.class));
+        let mut show: Vec<&SkyClass> = d.classes.iter().filter(|c| !self.sky_class_done(c)).collect();
+        show.sort_by_key(|c| !is_mine(c));
+        let finished: Vec<&SkyClass> = d.classes.iter().filter(|c| self.sky_class_done(c)).collect();
         // ---- shopping list: what's still needed, by island
         let mut by_island: BTreeMap<String, Vec<(String, String, bool, bool)>> = BTreeMap::new(); // where -> (item, test, have, nodrop)
         let mut runes: BTreeMap<String, (u32, Vec<String>)> = BTreeMap::new();
@@ -191,6 +203,7 @@ impl App {
             }
         }
         let mut toggles: Vec<(String, bool)> = Vec::new();
+        let mut marks: Vec<(String, u32)> = Vec::new();
         egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
             egui::CollapsingHeader::new(RichText::new("📋 Still needed, by island").strong().color(pal.amber)).default_open(true).show(ui, |ui| {
                 if by_island.is_empty() {
@@ -201,8 +214,8 @@ impl App {
                     ui.horizontal_wrapped(|ui| {
                         ui.add_space(14.0);
                         for (it, test, have, nd) in items {
-                            let (mark, col) = if *have { ("✔", pal.good) } else { ("○", pal.item) };
-                            ui.label(RichText::new(mark).color(col));
+                            let col = if *have { pal.good } else { pal.item };
+                            self.have_toggle(ui, &pal, it, 1, &mut marks);
                             self.ent(ui, it, sources::Ent::Item, RichText::new(it).color(col));
                             ui.label(RichText::new(format!("{test}{}   ", if *nd { " · No Drop" } else { "" })).small().color(pal.weak));
                         }
@@ -215,6 +228,7 @@ impl App {
                         for (r, (n, cls)) in &runes {
                             let have = self.holding(r);
                             let col = if have >= *n { pal.good } else { pal.item };
+                            self.have_toggle(ui, &pal, r, *n, &mut marks);
                             self.ent(ui, r, sources::Ent::Item, RichText::new(format!("{r} {have}/{n}")).color(col)).on_hover_text(format!("for {}", cls.join(", ")));
                             ui.label("   ");
                         }
@@ -258,13 +272,13 @@ impl App {
                                 ui.add_space(30.0);
                                 for r in &t.runes {
                                     let have = self.holding(r) > 0;
-                                    ui.label(RichText::new(if have { "✔" } else { "○" }).color(if have { pal.good } else { pal.amber }));
+                                    self.have_toggle(ui, &pal, r, 1, &mut marks);
                                     self.ent(ui, r, sources::Ent::Item, RichText::new(r).small().color(if have { pal.good } else { pal.amber }));
                                     ui.label(RichText::new("(any Sky mob)   ").small().color(pal.weak));
                                 }
                                 for it in &t.items {
                                     let have = self.holding(&it.name) > 0;
-                                    ui.label(RichText::new(if have { "✔" } else { "○" }).color(if have { pal.good } else { pal.amber }));
+                                    self.have_toggle(ui, &pal, &it.name, 1, &mut marks);
                                     self.ent(ui, &it.name, sources::Ent::Item, RichText::new(&it.name).small().color(if have { pal.good } else { pal.amber }));
                                     ui.label(RichText::new(format!("({}{})   ", where_from(&it.src, &it.name), if it.nodrop { " · No Drop" } else { "" })).small().color(pal.weak));
                                 }
@@ -272,13 +286,61 @@ impl App {
                         }
                     });
             }
+            if !finished.is_empty() {
+                ui.add_space(6.0);
+                egui::CollapsingHeader::new(RichText::new(format!("✔ Finished classes ({})", finished.len())).strong().color(pal.good)).id_salt("sky_finished").default_open(false).show(ui, |ui| {
+                    for c in &finished {
+                        let why = if self.sky_unlocked(&c.class) { "class unlock done" } else { "every test done" };
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(format!("{} {}", icons::class(&c.class), c.class)).color(pal.good));
+                            ui.label(RichText::new(format!("- {why}")).small().color(pal.weak));
+                        });
+                    }
+                });
+            }
         });
+        if !marks.is_empty() {
+            for (item, n) in marks {
+                let k = checklist::norm(&item);
+                if n == 0 {
+                    self.settings.have_marked.remove(&k);
+                } else {
+                    self.settings.have_marked.insert(k, (item, n));
+                }
+            }
+            self.save_settings();
+        }
         for (id, on) in toggles {
             let m = self.cl_progress.marks.entry(id).or_default();
             m.done = on;
             m.auto = false;
             m.blocked = !on;
             self.cl_progress.save();
+        }
+    }
+}
+
+impl App {
+    /// ✔ / ○ in front of an item: click to mark that you have it (somewhere no export shows), click a
+    /// mark of yours again to clear it. An item your export or loot shows is just ✔.
+    pub(crate) fn have_toggle(&self, ui: &mut egui::Ui, pal: &Palette, item: &str, need: u32, marks: &mut Vec<(String, u32)>) {
+        let k = checklist::norm(item);
+        let mine = self.settings.have_marked.get(&k).map(|m| m.1).unwrap_or(0);
+        let seen = {
+            let k2 = checklist::norm(&eql_quest_finder::base_name(item));
+            let get = |k: &str| self.inv_have.get(k).copied().unwrap_or(0) + self.loot_since_scan.get(k).copied().unwrap_or(0);
+            get(&k).max(get(&k2))
+        };
+        let (txt, col, tip) = if seen >= need {
+            ("✔", pal.good, "In your last inventory export or looted since")
+        } else if mine > 0 {
+            ("✔", pal.violet, "You marked this as had - click to clear")
+        } else {
+            ("○", pal.amber, "Click if you have this somewhere /outputfile can't see (a collection...) - it stays marked through new exports")
+        };
+        let r = ui.add(egui::Label::new(RichText::new(txt).color(col)).sense(egui::Sense::click())).on_hover_text(tip);
+        if r.clicked() && seen < need {
+            marks.push((item.to_string(), if mine > 0 { 0 } else { need.max(1) }));
         }
     }
 }

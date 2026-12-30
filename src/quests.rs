@@ -18,6 +18,12 @@ pub struct ZoneInfo {
 pub struct Step {
     pub kind: String, // talk | collect | turnin
     pub text: String,
+    /// a must-read warning, shown in red under the step even when its details are folded
+    #[serde(default)]
+    pub warn: Option<String>,
+    /// what the step's NPC and item wiki pages say that the quest page doesn't (see updater::page_checks)
+    #[serde(default)]
+    pub checks: Vec<String>,
     #[serde(default)]
     pub item: Option<String>,
     #[serde(default)]
@@ -157,6 +163,9 @@ pub struct Stage {
     pub reward: Option<String>,
     #[serde(default)]
     pub summary: String,
+    /// how to do this stage, from the wiki's walkthrough (one line per paragraph / bullet)
+    #[serde(default)]
+    pub guide: String,
     pub steps: Vec<Step>,
     #[serde(default)]
     pub factions: Vec<FactionReq>,
@@ -184,6 +193,12 @@ pub struct Quest {
     /// what the quest gives in the end
     #[serde(default)]
     pub rewards: Vec<String>,
+    /// "before you start" notes from the wiki (warnings, fights to plan for, faction needs)
+    #[serde(default)]
+    pub before: Vec<String>,
+    /// shown under this quest in the list (the Monk robe quests under the Monk epic)
+    #[serde(default)]
+    pub parent: Option<String>,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -980,6 +995,7 @@ pub struct RouteStep {
     pub epic: bool,
     pub kills: Vec<(String, Option<String>)>,
     pub kill_unnamed: bool,
+    pub alert: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -1030,6 +1046,7 @@ pub fn build_route(d: &Data, enabled: &HashSet<String>, _epics: &HashSet<String>
         epic: q.kind == "epic",
         kills: st.kill_list(),
         kill_unnamed: st.kill_unnamed(),
+        alert: st.warn.clone(),
     };
     let mut items: Vec<Item> = Vec::new();
     let mut order = 0;
