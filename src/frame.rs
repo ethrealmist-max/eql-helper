@@ -205,21 +205,24 @@ impl App {
             return;
         }
 
+        let rail = ctx.screen_rect().width() >= 1200.0;
         // ---------------- top bar: sections + the few things you need everywhere
         egui::TopBottomPanel::top("top").show(ctx, |ui| {
+            // Zirael stands on the menu's bottom edge: her picture is drawn once the bar's height is known,
+            // into room kept for her on the left (sized from the last frame's height)
+            let fig = header_figure(ctx);
+            let fig_key = egui::Id::new("header_figure_h");
+            let fig_h: f32 = ctx.data(|d| d.get_temp(fig_key)).unwrap_or(92.0);
+            let fig_aspect = fig.size()[0] as f32 / fig.size()[1].max(1) as f32;
+            let fig_left = ui.max_rect().left();
+            let panel_top = ui.max_rect().top() - 2.0; // the top panel frame's margin
             ui.add_space(6.0);
             // the picture and the name on the left span three rows:
             //   1. back / forward on the left, the tool buttons on the right
             //   2. the sections
             //   3. game time, zone and timers
             ui.horizontal_top(|ui| {
-            {
-                // a smaller picture: the header is two rows now
-                let t = header_figure(ctx);
-                let h = 78.0;
-                let w = h * t.size()[0] as f32 / t.size()[1].max(1) as f32;
-                ui.add(egui::Image::new(egui::load::SizedTexture::new(t.id(), egui::vec2(w, h))));
-            }
+            ui.add_space(fig_h * fig_aspect + 4.0 - ui.spacing().item_spacing.x);
             egui::Frame::none().inner_margin(egui::Margin { left: 2.0, right: 10.0, top: 0.0, bottom: 0.0 }).show(ui, |ui| {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = -6.0;
@@ -295,11 +298,12 @@ impl App {
                     self.ui_attention_badge(ui);
                     self.ui_update_badge(ui);
                     self.ui_char_picker(ui);
-                    if ui.add(egui::Button::new(RichText::new("🗕").size(16.0)).min_size(egui::vec2(32.0, 32.0))).on_hover_text("Compact mode: a small window with just this zone, next steps and warnings").clicked() {
+                    if ui.add(egui::Button::new(RichText::new("Compact").size(13.0)).min_size(egui::vec2(32.0, 32.0))).on_hover_text("Compact mode: a small window with just this zone, next steps and warnings").clicked() {
                         self.set_compact(ctx, true);
                     }
                     // to the left of the compact button: the server / zone going down
                     self.ui_shutdown_badge(ui);
+                    if !rail {
                     // the sections fill what's left, from the left
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 let (qd, qt, _) = self.bar_counts();
@@ -341,6 +345,7 @@ impl App {
                     }
                 }
                     });
+                    }
                 });
             });
             ui.add_space(3.0);
@@ -360,6 +365,15 @@ impl App {
             });
             });
             ui.add_space(4.0);
+            // the panel's bottom line is its frame's margin below the content
+            let bottom = ui.min_rect().bottom() + 2.0;
+            let h = (bottom - panel_top).max(40.0);
+            if (h - fig_h).abs() > 0.5 {
+                ctx.data_mut(|d| d.insert_temp(fig_key, h));
+                ctx.request_repaint();
+            }
+            let r = egui::Rect::from_min_size(egui::pos2(fig_left, bottom - h), egui::vec2(h * fig_aspect, h));
+            ui.painter().with_clip_rect(r.expand(1.0)).image(fig.id(), r, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
         });
 
         lap("topbar");
@@ -399,6 +413,7 @@ impl App {
             });
         });
         self.ui_whatsnew(ctx);
+        if rail { self.guide_nav(ctx,pal); }
 
         // ---------------- right side: depends on the section
         match section_of(self.tab) {
@@ -429,7 +444,7 @@ impl App {
         lap("side");
         // ---------------- center: table
         egui::CentralPanel::default().show(ctx, |ui| {
-            self.ui_section_bar(ui, pal);
+            egui::ScrollArea::horizontal().id_salt("section_scroll").auto_shrink([false,true]).show(ui, |ui| self.ui_section_bar(ui, pal));
             self.ui_items_toolbar(ui, pal);
             self.screen_help(ui);
             match self.tab {

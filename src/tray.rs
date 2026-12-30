@@ -24,7 +24,16 @@ mod imp {
     fn app_window() -> HWND {
         // the title changes with your character (see set_title), so look for the one it has now
         let t = wide(&super::current_title());
-        unsafe { FindWindowW(std::ptr::null(), t.as_ptr()) }
+        unsafe {
+            let mut h = std::ptr::null_mut();
+            loop {
+                h = FindWindowExW(std::ptr::null_mut(), h, std::ptr::null(), t.as_ptr());
+                if h.is_null() {return h;}
+                let mut pid = 0;
+                GetWindowThreadProcessId(h, &mut pid);
+                if pid == std::process::id() {return h;}
+            }
+        }
     }
 
     pub fn show_app() {

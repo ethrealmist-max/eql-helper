@@ -291,6 +291,26 @@ pub fn mentions_storage(line: &str) -> bool {
 mod tests {
     use super::extract_acquired as x;
     #[test]
+    fn appended_zone_is_seen_once() {
+        use std::io::Write;
+        let path = std::env::temp_dir().join(format!("eql-tail-{}-{}.txt", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let mut file = std::fs::File::create_new(&path).unwrap();
+        writeln!(file, "You have entered Freeport.").unwrap();
+        let mut tail = super::LogTail::new();
+        tail.follow(path.clone());
+        assert!(tail.poll().is_empty());
+        write!(file, "You have entered Burning ").unwrap();
+        assert!(tail.poll().is_empty());
+        writeln!(file, "Woods.").unwrap();
+        let events = tail.poll();
+        assert_eq!(events.len(), 1);
+        assert_eq!(super::zone_from_line(&events[0].1, "Test").as_deref(), Some("Burning Woods"));
+        assert!(tail.poll().is_empty());
+        drop(file);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn firiona_is_tomar() {
         assert!(crate::game::same_zone("Firiona Vie", "Tomar's Terrorfields"));
         assert!(crate::game::same_zone("Tomar’s Terrorfields (Firiona Vie)", "firiona"));

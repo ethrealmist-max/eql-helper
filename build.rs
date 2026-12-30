@@ -4,6 +4,7 @@ use std::{env, path::PathBuf, process::Command};
 
 fn main() {
     println!("cargo:rerun-if-changed=assets/icon.ico");
+    println!("cargo:rerun-if-changed=assets");
     println!("cargo:rerun-if-changed=assets_private");
     println!("cargo:rerun-if-changed=build.rs");
     // Pictures: assets_private/ (personal artwork, not in the public repository) when it's there,
@@ -12,7 +13,11 @@ fn main() {
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
     let pick = |name: &str| -> PathBuf {
         let p = root.join("assets_private").join(name);
-        if p.exists() { p } else { root.join("assets").join(name) }
+        if p.exists() {
+            p
+        } else {
+            root.join("assets").join(name)
+        }
     };
     for name in ["header_figure.png", "icon_256.png"] {
         std::fs::copy(pick(name), out_dir.join(name)).expect("copy picture");
@@ -31,6 +36,22 @@ fn main() {
         ),
     )
     .unwrap();
+    if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        let res = out.join("icon.res");
+        if Command::new("rc.exe")
+            .arg("/nologo")
+            .arg("/fo")
+            .arg(&res)
+            .arg(&rc)
+            .status()
+            .is_ok_and(|s| s.success())
+        {
+            println!("cargo:rustc-link-arg-bins={}", res.display());
+        } else {
+            println!("cargo:warning=rc.exe unavailable, using window icon only");
+        }
+        return;
+    }
     let obj = out.join("icon.o");
     let windres = ["x86_64-w64-mingw32-windres", "windres"]
         .into_iter()

@@ -82,7 +82,7 @@ impl App {
     }
 
     /// Quests shown on Home: tracked ones, or (if none tracked) the ones you've started.
-    fn home_quests(&self) -> (Vec<usize>, bool) {
+    pub(crate) fn home_quests(&self) -> (Vec<usize>, bool) {
         let tracked: Vec<usize> = self.settings.tracked.iter().filter_map(|id| self.qdata.quests.iter().position(|q| &q.id == id)).collect();
         if !tracked.is_empty() {
             return (tracked, true);
@@ -103,8 +103,8 @@ impl App {
 
     pub(crate) fn card<R>(ui: &mut egui::Ui, pal: &Palette, title: &str, col: Color32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
         egui::Frame::none()
-            .fill(col.linear_multiply(0.06))
-            .stroke(egui::Stroke::new(1.5_f32, col.linear_multiply(0.8)))
+            .fill(pal.header_bg)
+            .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
             .rounding(8.0)
             .inner_margin(egui::Margin::same(10.0))
             .show(ui, |ui| {
@@ -122,6 +122,7 @@ impl App {
         let mut go: Option<Jump> = None;
         let mut copied: Option<String> = None;
         egui::ScrollArea::vertical().id_salt("home").auto_shrink([false, false]).show(ui, |ui| {
+            self.guide_home(ui, pal, &mut go);
             self.ui_turnin_suggest(ui, &pal);
             self.swap_note(ui, &pal);
             // ---------------- who you are
@@ -208,11 +209,15 @@ impl App {
                     if !tracked && !qs.is_empty() {
                         ui.label(RichText::new("Tip: star (★) quests to choose what shows here.").small().color(pal.weak));
                     }
+                    let mut chosen=None;
                     for qi in qs.iter().take(14) {
                         let q = &this.qdata.quests[*qi];
                         let (d, t) = this.qdata.counts(q, &this.cl_progress);
                         let cc = class_color(&q.class, &pal, night);
                         ui.horizontal(|ui| {
+                            if d < t && ui.small_button(if this.settings.pinned_quest.as_ref()==Some(&q.id) {"Pinned"} else {"Pin"}).on_hover_text("Show this objective with Zirael").clicked() {
+                                chosen = Some(q.id.clone());
+                            }
                             this.quest_link(ui, &pal, &q.id, RichText::new(format!("{} {}", icons::class(&q.class), q.name)).strong().color(cc));
                             let frac = if t > 0 { d as f32 / t as f32 } else { 0.0 };
                             ui.add(egui::ProgressBar::new(frac).desired_width(150.0).text(format!("{d}/{t}")).fill(cc.linear_multiply(0.75)));
@@ -254,6 +259,7 @@ impl App {
                         }
                         ui.add_space(2.0);
                     }
+                    if chosen.is_some() {this.settings.pinned_quest=chosen; this.save_settings();}
                 });
                 }
                 "next" => {

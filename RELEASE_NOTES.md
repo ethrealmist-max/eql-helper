@@ -1,3 +1,14 @@
+EQL Helper 2.0.0
+
+- Meet Zirael, the helper's new guide. She stands in the top-left corner, and she's the app's icon.
+- A new look: crimson and rose colours throughout.
+- "Current objective" at the top of Home: the next step of the quest you're on, with buttons to
+  complete it, open the quest, show its zone on the map or copy its /way. "Switch quest" picks
+  another tracked quest, and the new Pin buttons on tracked quests choose which one shows here.
+- Field notes beside it: where to go next and a quick way to your session details.
+- On windows 1200 pixels or wider, the sections move to a menu down the left side.
+- The tray icon now finds the right window when two copies of the helper are open.
+
 EQL Helper 1.8.0
 
 - Quest data rebuilt from the EQL wiki as it is today (December 29).

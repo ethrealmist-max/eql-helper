@@ -52,6 +52,7 @@ mod sources;
 mod gameclock;
 mod history;
 mod home;
+mod zirael;
 mod trip;
 mod updater;
 mod sourcing;
@@ -356,6 +357,8 @@ struct Settings {
     trip_by_travel: bool,
     /// quests you starred to track (for "Needed in this zone" and problem alerts)
     tracked: Vec<String>,
+    #[serde(default)]
+    pinned_quest: Option<String>,
     /// on-screen overlay over the game
     overlay_on: bool,
     overlay_hud: bool,
@@ -533,6 +536,7 @@ impl Default for Settings {
             trip_next_only: false,
             trip_by_travel: true,
             tracked: Vec::new(),
+            pinned_quest: None,
             overlay_on: true,
             overlay_hud: true,
             overlay_secs: 8.0,

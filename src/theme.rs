@@ -30,22 +30,22 @@ fn hex(c: u32) -> Color32 {
 
 pub fn palette(night: bool) -> Palette {
     let p = Palette {
-        item: hex(0xffd166),   // gold
-        quest: hex(0x6cc7ff),  // sky blue
+        item: hex(0xeec58f),   // gold
+        quest: hex(0xc2c9f3),  // pale periwinkle
         reward: hex(0x7ee08a), // green
         good: hex(0x5fe0a8),   // mint
         warn: hex(0xff6b6b),   // coral red
         amber: hex(0xffb347),  // amber
-        accent: hex(0x4dd6c1), // teal
-        weak: hex(0x9aa3b8),   // grey-blue
+        accent: hex(0xff96a7), // rose (Zirael)
+        weak: hex(0xbbb2c4),   // grey-mauve
         teal: hex(0x3fd0c9),
-        pink: hex(0xff7eb6),
-        violet: hex(0xb69cff),
+        pink: hex(0xf69aa9),
+        violet: hex(0xd2b7ef),
         orange: hex(0xff9f5a),
         fresh_bg: Color32::from_rgba_premultiplied(14, 11, 4, 14),
-        header_bg: hex(0x1d2236),
-        tabs: [hex(0xffd166), hex(0x4dd6c1), hex(0xb69cff), hex(0x6cc7ff)],
-        conts: [hex(0x7ee08a), hex(0xffb347), hex(0x6cc7ff), hex(0x4dd6c1), hex(0xb69cff), hex(0xff7eb6), hex(0xc9cfdc)],
+        header_bg: hex(0x1d1923),
+        tabs: [hex(0xeec58f), hex(0xff96a7), hex(0xd2b7ef), hex(0xc2c9f3)],
+        conts: [hex(0x7ee08a), hex(0xffb347), hex(0xc2c9f3), hex(0xff96a7), hex(0xd2b7ef), hex(0xf69aa9), hex(0xc9cfdc)],
     };
     if !night {
         return p;
@@ -107,22 +107,22 @@ pub fn apply(ctx: &egui::Context, night: bool) {
         set(&mut v.widgets.open, hex(0x20232b), hex(0x3c4350), hex(0xc0c3cc));
     } else {
         // dark slate-blue base so the colors pop
-        v.panel_fill = hex(0x161a28);
-        v.window_fill = hex(0x1b2032);
-        v.extreme_bg_color = hex(0x0f121d);
-        v.faint_bg_color = hex(0x1c2132);
-        v.code_bg_color = hex(0x222842);
+        v.panel_fill = hex(0x100f16);
+        v.window_fill = hex(0x201b26);
+        v.extreme_bg_color = hex(0x0d0b11);
+        v.faint_bg_color = hex(0x211c28);
+        v.code_bg_color = hex(0x2c2331);
         v.override_text_color = Some(hex(0xe8ecf4));
-        v.hyperlink_color = hex(0x6cc7ff);
-        v.selection.bg_fill = Color32::from_rgba_unmultiplied(40, 140, 150, 120);
+        v.hyperlink_color = hex(0xc2c9f3);
+        v.selection.bg_fill = Color32::from_rgba_unmultiplied(168, 52, 83, 145);
         v.selection.stroke = Stroke::new(1.0_f32, hex(0xd8fff9));
-        v.window_stroke = Stroke::new(1.0_f32, hex(0x2c3450));
-        v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, hex(0x283049));
+        v.window_stroke = Stroke::new(1.0_f32, hex(0x473443));
+        v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, hex(0x382f3d));
         v.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, hex(0xe8ecf4));
-        set(&mut v.widgets.inactive, hex(0x232a42), hex(0x34405f), hex(0xeef1f7));
-        set(&mut v.widgets.hovered, hex(0x2d3a5c), hex(0x4dd6c1), hex(0xffffff));
-        set(&mut v.widgets.active, hex(0x2f6f78), hex(0x7ff0df), hex(0xffffff));
-        set(&mut v.widgets.open, hex(0x29324e), hex(0x4a6290), hex(0xffffff));
+        set(&mut v.widgets.inactive, hex(0x2b2431), hex(0x493847), hex(0xeef1f7));
+        set(&mut v.widgets.hovered, hex(0x452637), hex(0xff96a7), hex(0xffffff));
+        set(&mut v.widgets.active, hex(0x703345), hex(0xffbdc5), hex(0xffffff));
+        set(&mut v.widgets.open, hex(0x492733), hex(0x4a6290), hex(0xffffff));
     }
     ctx.set_visuals(v);
 }

@@ -216,6 +216,7 @@ mod tests {
     fn chime_is_valid_wav() {
         let w = super::chime_wav();
         assert_eq!(&w[0..4], b"RIFF");
-        std::fs::write("/tmp/chime.wav", &w).unwrap();
+        assert_eq!(&w[8..12], b"WAVE");
+        assert_eq!(u32::from_le_bytes(w[4..8].try_into().unwrap()) as usize + 8, w.len());
     }
 }
