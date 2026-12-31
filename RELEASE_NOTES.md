@@ -1,3 +1,10 @@
+EQL Helper 2.0.1
+
+- The app icon now comes in every size Windows uses (16 to 256 pixels), so Zirael shows up sharp
+  on the taskbar, in the tray, in Alt+Tab and in File Explorer. If you still see the old icon after
+  updating, Windows is showing a saved copy: close the helper, press Windows+R and run
+  ie4uinit.exe -show.
+
 EQL Helper 2.0.0
 
 - Meet Zirael, the helper's new guide. She stands in the top-left corner, and she's the app's icon.
