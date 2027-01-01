@@ -37,7 +37,7 @@ pub fn palette(night: bool) -> Palette {
         warn: hex(0xff6b6b),   // coral red
         amber: hex(0xffb347),  // amber
         accent: hex(0xff96a7), // rose (Zirael)
-        weak: hex(0xbbb2c4),   // grey-mauve
+        weak: hex(0xc3bccb),   // grey-mauve
         teal: hex(0x3fd0c9),
         pink: hex(0xf69aa9),
         violet: hex(0xd2b7ef),
@@ -54,7 +54,7 @@ pub fn palette(night: bool) -> Palette {
     let d = |c: Color32| {
         let [r, g, b, _] = c.to_array();
         let grey = r as f32 * 0.3 + g as f32 * 0.59 + b as f32 * 0.11;
-        let mix = |x: u8| ((x as f32 * 0.55 + grey * 0.45) * 0.62) as u8;
+        let mix = |x: u8| ((x as f32 * 0.55 + grey * 0.45) * 0.74) as u8;
         Color32::from_rgb(mix(r), mix(g), mix(b))
     };
     Palette {
@@ -65,7 +65,7 @@ pub fn palette(night: bool) -> Palette {
         warn: d(p.warn),
         amber: d(p.amber),
         accent: d(p.accent),
-        weak: hex(0x5f6472),
+        weak: hex(0x999eac),
         teal: d(p.teal),
         pink: d(p.pink),
         violet: d(p.violet),
@@ -117,12 +117,12 @@ pub fn apply(ctx: &egui::Context, night: bool) {
         v.selection.bg_fill = Color32::from_rgba_unmultiplied(168, 52, 83, 145);
         v.selection.stroke = Stroke::new(1.0_f32, hex(0xd8fff9));
         v.window_stroke = Stroke::new(1.0_f32, hex(0x473443));
-        v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, hex(0x382f3d));
+        v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, hex(0x443947));
         v.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, hex(0xe8ecf4));
-        set(&mut v.widgets.inactive, hex(0x2b2431), hex(0x493847), hex(0xeef1f7));
+        set(&mut v.widgets.inactive, hex(0x2b2431), hex(0x574959), hex(0xeef1f7));
         set(&mut v.widgets.hovered, hex(0x452637), hex(0xff96a7), hex(0xffffff));
         set(&mut v.widgets.active, hex(0x703345), hex(0xffbdc5), hex(0xffffff));
-        set(&mut v.widgets.open, hex(0x492733), hex(0x4a6290), hex(0xffffff));
+        set(&mut v.widgets.open, hex(0x492733), hex(0xff96a7), hex(0xffffff));
     }
     ctx.set_visuals(v);
 }

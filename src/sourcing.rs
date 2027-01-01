@@ -160,7 +160,7 @@ pub fn quest_menu(ui: &mut egui::Ui, pal: &Palette, q: &quests::Quest, text: Ric
             *open_here = true;
             ui.close_menu();
         }
-        if ui.button("📋  Copy name").clicked() {
+        if crate::heraldry::Icon::Copy.button(ui, "Copy name").clicked() {
             ui.ctx().copy_text(q.name.clone());
             ui.close_menu();
         }

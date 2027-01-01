@@ -402,7 +402,7 @@ impl App {
         if t == 0 {
             ui.horizontal_wrapped(|ui| {
                 ui.label("No inventory export yet. Open your bank, then type /outputfile inventory in game.");
-                if ui.button("📋 Copy /outputfile inventory").clicked() {
+                if crate::heraldry::Icon::Copy.button(ui, "Copy /outputfile inventory").clicked() {
                     let ctx = ui.ctx().clone();
                     self.copy_command(&ctx, "/outputfile inventory");
                 }

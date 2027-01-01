@@ -53,23 +53,23 @@ impl App {
             ui.label(RichText::new(what).small().color(pal.weak));
         });
         ui.separator();
-        if ui.button("📋  Copy name").clicked() {
+        if crate::heraldry::Icon::Copy.button(ui, "Copy name").clicked() {
             ui.ctx().copy_text(name.to_string());
             ui.close_menu();
         }
-        if ui.button("🔍  Find everything about it in this app").clicked() {
+        if crate::heraldry::Icon::Search.button(ui, "Find everything about it in this app").clicked() {
             *self.ent_jump.borrow_mut() = Some(home::Jump::Search(name.to_string()));
             ui.close_menu();
         }
         match kind {
             Ent::Zone => {
-                if ui.button("🗺  Show this zone's map").clicked() {
+                if crate::heraldry::Icon::Section(crate::Section::World).button(ui, "Show this zone's map").clicked() {
                     *self.ent_jump.borrow_mut() = Some(home::Jump::Zone(name.to_string()));
                     ui.close_menu();
                 }
             }
             Ent::Item => {
-                if ui.button("🎒  Find it in my inventory").clicked() {
+                if crate::heraldry::Icon::Section(crate::Section::Items).button(ui, "Find it in my inventory").clicked() {
                     *self.ent_jump.borrow_mut() = Some(home::Jump::Item(name.to_string()));
                     ui.close_menu();
                 }
@@ -79,7 +79,7 @@ impl App {
                     Some((z, y, x, _)) => format!("Uses your last /loc: {y:.0}, {x:.0} in {z}"),
                     None => "Type /loc in game next to them first".to_string(),
                 };
-                if ui.button("📍  I'm standing at it - save my /loc as its spot").on_hover_text(tip).clicked() {
+                if crate::heraldry::Icon::Pin.button(ui, "I'm standing at it - save my /loc as its spot").on_hover_text(tip).clicked() {
                     *self.spot_save.borrow_mut() = Some(name.to_string());
                     ui.close_menu();
                 }
@@ -338,7 +338,7 @@ impl App {
         };
         let r = r.on_hover_text(tip);
         r.context_menu(|ui| {
-            if ui.button("📋  Copy this step").clicked() {
+            if crate::heraldry::Icon::Copy.button(ui, "Copy this step").clicked() {
                 ui.ctx().copy_text(plain.clone().unwrap_or_else(|| text.to_string()));
                 ui.close_menu();
             }

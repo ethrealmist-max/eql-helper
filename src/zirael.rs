@@ -9,24 +9,21 @@ impl App {
             .resizable(false)
             .frame(egui::Frame::none().fill(pal.header_bg).inner_margin(10.0))
             .show(ctx, |ui| {
-                ui.add_space(10.0);
-                ui.label(
-                    RichText::new("  ADVENTURE")
-                        .small()
-                        .strong()
-                        .color(pal.weak),
-                );
-                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    let width = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
+                    self.history_buttons(ui, width);
+                });
+                ui.separator();
                 let (n, total, conflicts) = self.bar_counts();
                 let active = section_of(self.tab);
-                for (sec, tab, title) in [
-                    (Section::Home, Tab::Home, "🏠  Home"),
-                    (Section::Quests, Tab::Quests, "📜  Quests"),
-                    (Section::Items, Tab::Inventory, "🎒  Items"),
-                    (Section::Character, Tab::Character, "👤  Character"),
-                    (Section::Combat, Tab::Fight, "⚔  Combat"),
-                    (Section::World, Tab::Map, "🗺  World"),
-                    (Section::Log, Tab::Log, "⚙  Settings"),
+                for (sec, tab, name, accent) in [
+                    (Section::Home, Tab::Home, "Home", pal.accent),
+                    (Section::Quests, Tab::Quests, "Quests", pal.pink),
+                    (Section::Items, Tab::Inventory, "Items", pal.item),
+                    (Section::Character, Tab::Character, "Character", pal.violet),
+                    (Section::Combat, Tab::Fight, "Combat", pal.warn),
+                    (Section::World, Tab::Map, "World", pal.teal),
+                    (Section::Log, Tab::Log, "Settings", pal.quest),
                 ] {
                     let on = active == sec;
                     let mark = match sec {
@@ -36,23 +33,51 @@ impl App {
                         _ => "",
                     };
                     let tint = if on {
-                        pal.accent
+                        nav::tab_ink(accent)
                     } else {
                         ui.visuals().text_color()
                     };
-                    let b = egui::Button::new(
-                        RichText::new(format!("  {title}{mark}"))
-                            .strong()
-                            .color(tint),
-                    )
-                    .fill(if on {
-                        ui.visuals().selection.bg_fill
-                    } else {
-                        Color32::TRANSPARENT
-                    })
-                    .stroke(egui::Stroke::NONE)
-                    .rounding(7.0);
-                    if ui.add_sized([ui.available_width(), 35.0], b).clicked() && !on {
+                    let response = ui.add_sized(
+                        [ui.available_width(), 35.0],
+                        egui::Button::new("").frame(false),
+                    );
+                    let r = response.rect;
+                    if on || response.hovered() || response.has_focus() {
+                        ui.painter().rect_filled(
+                            r,
+                            5.0,
+                            if on {
+                                accent
+                            } else {
+                                ui.visuals().widgets.hovered.bg_fill
+                            },
+                        );
+                    }
+                    heraldry::emblem(
+                        ui.painter(),
+                        r.left_center() + egui::vec2(18., 0.),
+                        sec,
+                        tint,
+                        if on { tint } else { accent },
+                    );
+                    ui.painter().text(
+                        r.left_center() + egui::vec2(36., 0.),
+                        egui::Align2::LEFT_CENTER,
+                        name,
+                        egui::FontId::proportional(14.),
+                        tint,
+                    );
+                    ui.painter().text(
+                        r.right_center() - egui::vec2(6.0, 0.0),
+                        egui::Align2::RIGHT_CENTER,
+                        mark.trim(),
+                        egui::FontId::proportional(14.0),
+                        if on { tint } else { pal.amber },
+                    );
+                    response.widget_info(|| {
+                        egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, name)
+                    });
+                    if response.clicked() && !on {
                         self.set_tab(tab);
                     }
                     ui.add_space(3.0);
@@ -63,10 +88,10 @@ impl App {
                     ui.label(RichText::new("Quest steps").small().color(pal.weak));
                     ui.add(
                         egui::ProgressBar::new(n as f32 / total.max(1) as f32)
-                            .fill(Color32::from_rgb(132, 42, 68))
+                            .fill(pal.accent.gamma_multiply(0.35))
                             .text(format!("{n} / {total}")),
                     );
-                    if ui.button("This session").clicked() {
+                    if ui.button("This Session").clicked() {
                         self.set_tab(Tab::Session);
                     }
                 }
@@ -98,21 +123,26 @@ impl App {
             .stroke(egui::Stroke::new(1.0_f32, pal.accent.gamma_multiply(0.5)))
             .inner_margin(14.0)
             .show(ui, |ui| {
-                let size = if ui.ctx().screen_rect().height() < 750.0 {
-                    112.0
-                } else {
-                    154.0
-                };
                 let width = ui.available_width();
-                let info = if width > 960.0 {
-                    (width * 0.25).min(340.0)
+                let side = width >= 760.0;
+                let notes_width = if side {
+                    (width * 0.34).min(520.0)
                 } else {
-                    0.0
+                    width
                 };
-                let body_width = width - info;
-                ui.horizontal(|ui| {
+                let body_width = if side {
+                    width - notes_width - 24.0
+                } else {
+                    width
+                };
+                let layout = if side {
+                    egui::Layout::left_to_right(egui::Align::Min)
+                } else {
+                    egui::Layout::top_down(egui::Align::Min)
+                };
+                ui.with_layout(layout, |ui| {
                     ui.allocate_ui_with_layout(
-                        egui::vec2(body_width, size),
+                        egui::vec2(body_width, 0.0),
                         egui::Layout::top_down(egui::Align::Min),
                         |ui| {
                             ui.set_width(body_width);
@@ -124,33 +154,47 @@ impl App {
                                         .color(pal.accent),
                                 );
                                 if pending.len() > 1 {
-                                    ui.menu_button("Switch quest", |ui| {
-                                        for i in &pending {
-                                            let q = &self.qdata.quests[*i];
-                                            if ui.button(&q.name).clicked() {
-                                                focus = Some(q.id.clone());
-                                                ui.close_menu();
+                                    ui.menu_button(
+                                        format!("Switch quest ({})", pending.len()),
+                                        |ui| {
+                                            for i in &pending {
+                                                let q = &self.qdata.quests[*i];
+                                                if ui.button(&q.name).clicked() {
+                                                    focus = Some(q.id.clone());
+                                                    ui.close_menu();
+                                                }
                                             }
-                                        }
-                                    });
+                                        },
+                                    );
                                 }
                             });
                             if let Some(q) = quest {
                                 if let Some((si, ti)) = self.next_step(q) {
                                     let step = &q.stages[si].steps[ti];
+                                    ui.label(RichText::new(&q.name).size(21.0).strong());
+                                    let stage = &q.stages[si];
+                                    ui.label(
+                                        RichText::new(format!(
+                                            "Stage {} of {}  ·  {}  ·  Step {} of {}",
+                                            si + 1,
+                                            q.stages.len(),
+                                            stage.name,
+                                            ti + 1,
+                                            stage.steps.len()
+                                        ))
+                                        .color(pal.weak),
+                                    );
                                     if let Some(w) = &step.warn {
                                         ui.colored_label(pal.warn, w);
                                     }
-                                    ui.label(RichText::new(&q.name).size(23.0).strong());
-                                    ui.label(
-                                        RichText::new(step.text.replace('→', "->")).size(15.0),
-                                    );
+
+                                    ui.label(RichText::new(&step.text).size(15.0));
                                     ui.add_space(4.0);
                                     let (d, t) = total;
                                     ui.add(
                                         egui::ProgressBar::new(d as f32 / t.max(1) as f32)
                                             .desired_width((body_width - 6.0).min(480.0))
-                                            .fill(Color32::from_rgb(131, 42, 68))
+                                            .fill(pal.accent.gamma_multiply(0.35))
                                             .text(format!("{d} / {t} steps")),
                                     );
                                     ui.add_space(4.0);
@@ -160,9 +204,9 @@ impl App {
                                                 egui::Button::new(
                                                     RichText::new("Complete step")
                                                         .strong()
-                                                        .color(Color32::WHITE),
+                                                        .color(Color32::BLACK),
                                                 )
-                                                .fill(Color32::from_rgb(134, 35, 62)),
+                                                .fill(pal.accent),
                                             )
                                             .clicked()
                                         {
@@ -195,12 +239,24 @@ impl App {
                             }
                         },
                     );
-                    if info > 0.0 {
+                    if side {
+                        ui.add_space(24.0 - ui.spacing().item_spacing.x);
+                    } else {
+                        ui.separator();
+                    }
+                    {
                         ui.allocate_ui_with_layout(
-                            egui::vec2(info - 8.0, size),
+                            egui::vec2(notes_width, 0.0),
                             egui::Layout::top_down(egui::Align::Min),
                             |ui| {
-                                ui.set_width(info - 8.0);
+                                ui.set_width(notes_width);
+                                if side {
+                                    let start = ui.cursor().min - egui::vec2(12.0, 0.0);
+                                    ui.painter().line_segment(
+                                        [start, start + egui::vec2(0.0, 88.0)],
+                                        ui.visuals().widgets.noninteractive.bg_stroke,
+                                    );
+                                }
                                 ui.label(
                                     RichText::new("FIELD NOTES")
                                         .small()
@@ -221,9 +277,11 @@ impl App {
                                                 format!("You're in {z}. This is the place.")
                                             }
                                             Some(z) => format!("Next stop: {z}."),
-                                            None => q.stages[si].name.clone(),
+                                            None => String::new(),
                                         };
-                                        ui.label(RichText::new(hint).size(16.0).strong());
+                                        if !hint.is_empty() {
+                                            ui.label(RichText::new(hint).size(16.0).strong());
+                                        }
                                         if let Some((who, xy, how)) = &st.way {
                                             ui.label(who);
                                             ui.label(

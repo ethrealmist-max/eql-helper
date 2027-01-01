@@ -59,7 +59,7 @@ impl App {
             ui.label(RichText::new("Copy a code to send to a friend (or keep as a backup), or paste one here. Your folders, character, quest ticks, notes and pins are never in it.").small().color(pal.weak));
             let cur = serde_json::to_value(&self.settings).unwrap_or_default();
             ui.horizontal_wrapped(|ui| {
-                if ui.button("📋 Copy all my settings").clicked() {
+                if crate::heraldry::Icon::Copy.button(ui, "Copy all my settings").clicked() {
                     ui.ctx().copy_text(share::make_code(&cur, false));
                     self.share_ui.msg = "Settings code copied - paste it anywhere.".into();
                 }

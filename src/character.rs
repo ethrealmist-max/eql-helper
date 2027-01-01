@@ -983,7 +983,7 @@ impl App {
 
             // ---------------- AA
             if !c.aa.is_empty() {
-                Self::card(ui, &pal, "🌟 AA points", pal.reward, |ui| {
+                Self::card(ui, &pal, "🌟 AA Points", pal.reward, |ui| {
                     let today_n = c.aa.iter().filter(|a| (a.0 + lockouts::pacific_offset(a.0)).div_euclid(86400) == (now + lockouts::pacific_offset(now)).div_euclid(86400)).count();
                     let week_n = c.aa.iter().filter(|a| now - a.0 < 7 * 86400).count();
                     let last = c.aa.last().unwrap();

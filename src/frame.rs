@@ -5,6 +5,61 @@ use super::*;
 /// How long a status-bar message stays before it clears (seconds).
 const STATUS_SECS: f64 = 60.0;
 
+/// Reserve a left gutter for every row, including wrapped navigation. Measure
+/// the finished panel so a resize never relies on the previous frame's height.
+fn header_panel(ctx: &egui::Context, rail: bool, contents: impl FnOnce(&mut egui::Ui)) -> egui::Rect {
+    let figure = header_figure(ctx);
+    let [width, height] = figure.size();
+    let aspect = width as f32 / height.max(1) as f32;
+    let max_height = if rail { 94.0 } else { 132.0 };
+    let mut frame = egui::Frame::side_top_panel(&ctx.style());
+    let inset = frame.inner_margin.left;
+    frame.inner_margin.left += max_height * aspect + 16.0;
+    let panel = egui::TopBottomPanel::top("top").frame(frame).show(ctx, |ui| {
+        contents(ui);
+        ui.painter().clone()
+    });
+    let bounds = panel.response.rect;
+    let h = bounds.height().min(max_height);
+    let rect = egui::Rect::from_min_size(
+        egui::pos2(bounds.left() + inset, bounds.bottom() - h),
+        egui::vec2(h * aspect, h),
+    );
+    panel.inner.with_clip_rect(bounds).image(
+        figure.id(), rect,
+        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
+        Color32::WHITE,
+    );
+    rect
+}
+
+#[test]
+fn portrait_meets_header_edge_after_wrapping_and_resizing() {
+    let ctx = egui::Context::default();
+    for width in [1920., 1199., 900., 1100., 1200.] {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 800.));
+        let _ = ctx.run(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ctx| {
+            let rail = width >= 1200.;
+            let mut left = width;
+            let portrait = header_panel(ctx, rail, |ui| {
+                ui.allocate_space(egui::vec2(100., 90.));
+                left = ui.max_rect().left();
+                if !rail {
+                    ui.horizontal_wrapped(|ui| {
+                        for _ in 0..9 {
+                            let (_, rect) = ui.allocate_space(egui::vec2(96., 32.));
+                            left = left.min(rect.left());
+                        }
+                    });
+                    ui.add_space(3.);
+                }
+            });
+            assert!((portrait.bottom() - ctx.available_rect().top()).abs() < 0.5, "width {width}");
+            assert!(portrait.right() + 15. <= left, "width {width}");
+        });
+    }
+}
+
 impl App {
     pub(crate) fn update_inner(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let prof = std::env::var_os("EQLH_PROF").is_some();
@@ -205,175 +260,131 @@ impl App {
             return;
         }
 
-        let rail = ctx.screen_rect().width() >= 1200.0;
+        let rail = ctx.screen_rect().width() >= 1200.0 && ctx.screen_rect().height() >= 560.0;
         // ---------------- top bar: sections + the few things you need everywhere
-        egui::TopBottomPanel::top("top").show(ctx, |ui| {
-            // Zirael stands on the menu's bottom edge: her picture is drawn once the bar's height is known,
-            // into room kept for her on the left (sized from the last frame's height)
-            let fig = header_figure(ctx);
-            let fig_key = egui::Id::new("header_figure_h");
-            let fig_h: f32 = ctx.data(|d| d.get_temp(fig_key)).unwrap_or(92.0);
-            let fig_aspect = fig.size()[0] as f32 / fig.size()[1].max(1) as f32;
-            let fig_left = ui.max_rect().left();
-            let panel_top = ui.max_rect().top() - 2.0; // the top panel frame's margin
+        header_panel(ctx, rail, |ui| {
             ui.add_space(6.0);
-            // the picture and the name on the left span three rows:
-            //   1. back / forward on the left, the tool buttons on the right
-            //   2. the sections
-            //   3. game time, zone and timers
+            // Keep portrait and lettering independent of the number of wrapped toolbar rows.
             ui.horizontal_top(|ui| {
-            ui.add_space(fig_h * fig_aspect + 4.0 - ui.spacing().item_spacing.x);
-            egui::Frame::none().inner_margin(egui::Margin { left: 2.0, right: 10.0, top: 0.0, bottom: 0.0 }).show(ui, |ui| {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = -6.0;
-                    ui.add_space(14.0);
-                    ui.label(RichText::new("EQL").strong().size(26.0).color(pal.item));
-                    ui.label(RichText::new("Helper").strong().size(18.0).color(pal.quest));
-                });
-            });
-            ui.vertical(|ui| {
-            // row 1: back / forward, the sections, and the tool buttons on the right
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                let (nb, nf) = (!self.nav_back.is_empty(), !self.nav_fwd.is_empty());
-                if ui.add_enabled(nb, egui::Button::new(RichText::new("◀").size(14.0)).min_size(egui::vec2(24.0, 32.0))).on_hover_text("Back (mouse back button, Alt+←)").clicked() {
-                    self.nav_go(true);
-                }
-                if ui.add_enabled(nf, egui::Button::new(RichText::new("▶").size(14.0)).min_size(egui::vec2(24.0, 32.0))).on_hover_text("Forward (mouse forward button, Alt+→)").clicked() {
-                    self.nav_go(false);
-                }
+                heraldry::wordmark(ui, pal);
                 ui.add_space(6.0);
-                ui.spacing_mut().item_spacing.x = 6.0;
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let mut picked: Option<String> = None;
-                    let narrow = ui.ctx().screen_rect().width() < 1480.0;
-                    ui.menu_button(RichText::new(if narrow { "📋" } else { "📋 Commands" }).size(14.0).color(pal.accent), |ui| {
-                        ui.label(RichText::new("Click one to copy it, then paste it in game (Ctrl+V)").small().color(pal.weak));
-                        ui.separator();
-                        egui::ScrollArea::vertical().max_height(ui.ctx().screen_rect().height() - 120.0).show(ui, |ui| {
-                            for (cmd, tip) in GAME_CMDS {
-                                if ui.button(RichText::new(*cmd).strong()).on_hover_text(*tip).clicked() {
-                                    picked = Some(cmd.to_string());
-                                    ui.close_menu();
-                                }
-                                ui.label(RichText::new(*tip).small().color(pal.weak));
-                                ui.add_space(2.0);
-                                // recipes go right after the spell ones: one per tradeskill
-                                if *cmd == "/outputfile missingspells" {
-                                    ui.menu_button(RichText::new("/outputfile recipes ...").strong(), |ui| {
-                                        ui.label(RichText::new("One tradeskill at a time - the Tradeskills tab reads them").small().color(pal.weak));
-                                        for sk in RECIPE_SKILLS {
-                                            let c = format!("/outputfile recipes {sk}");
-                                            if ui.button(&c).clicked() {
-                                                picked = Some(c);
-                                                ui.close_menu();
-                                            }
-                                        }
-                                    });
-                                    ui.label(RichText::new("Writes the recipes you know for one tradeskill").small().color(pal.weak));
-                                    ui.add_space(2.0);
-                                }
-                            }
+                ui.vertical(|ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        ui.spacing_mut().interact_size.y = 32.0;
+                        use heraldry::Icon;
+                        let search_w = (ui.available_width() - 800.0).clamp(145.0, 340.0);
+                        let search = if search_w >= 198.0 { "Search everything   Ctrl+K" }
+                            else if search_w >= 130.0 { "Search   Ctrl+K" } else { "Search" };
+                        if Icon::Search.control(ui, search, pal.quest, false, egui::vec2(search_w,32.)).on_hover_text("Quests, items, NPCs, zones, spells, screens - everything in the app (Ctrl+K)").clicked() {
+                            self.cmdk_open = true;
+                            self.cmdk_focus = true;
+                            self.cmdk_sel = 0;
+                        }
+                        self.ui_char_picker(ui);
+                        let narrow = ui.ctx().screen_rect().width() < 1480.0;
+                        let (label, color) = if self.watching.is_some() { (if narrow { "Watching" } else { "Watching Log" }, pal.good) } else { ("Watch Log", pal.amber) };
+                        if Icon::Watch.control(ui, label, color, false, egui::vec2(0.,32.)).on_hover_text("Reads your eqlog as you play: loot alerts, auto check-offs, your zone, faction changes").clicked() {
+                            self.save_settings();
+                            self.toggle_watch(ctx);
+                        }
+                        self.ui_attention_badge(ui);
+                        self.ui_update_badge(ui);
+                        self.ui_shutdown_badge(ui);
+                        if Icon::Compact.button(ui, "Compact").on_hover_text("Compact mode: a small window with just this zone, next steps and warnings").clicked() {
+                            self.set_compact(ctx, true);
+                        }
+                        let mut picked: Option<String> = None;
+                        let mut commands = egui::text::LayoutJob::default();
+                        commands.append(if narrow { " " } else { "Commands" }, 24., egui::TextFormat {
+                            font_id: egui::FontId::proportional(14.), color: pal.accent, ..Default::default()
                         });
+                        let menu = ui.menu_button(commands, |ui| {
+                            ui.label(RichText::new("Click one to copy it, then paste it in game (Ctrl+V)").small().color(pal.weak));
+                            ui.separator();
+                            egui::ScrollArea::vertical().max_height(ui.ctx().screen_rect().height() - 120.0).show(ui, |ui| {
+                                for (cmd, tip) in GAME_CMDS {
+                                    if ui.button(RichText::new(*cmd).strong()).on_hover_text(*tip).clicked() {
+                                        picked = Some(cmd.to_string());
+                                        ui.close_menu();
+                                    }
+                                    ui.label(RichText::new(*tip).small().color(pal.weak));
+                                    ui.add_space(2.0);
+                                    // recipes go right after the spell ones: one per tradeskill
+                                    if *cmd == "/outputfile missingspells" {
+                                        ui.menu_button(RichText::new("/outputfile recipes ...").strong(), |ui| {
+                                            ui.label(RichText::new("One tradeskill at a time - the Tradeskills tab reads them").small().color(pal.weak));
+                                            for sk in RECIPE_SKILLS {
+                                                let c = format!("/outputfile recipes {sk}");
+                                                if ui.button(&c).clicked() {
+                                                    picked = Some(c);
+                                                    ui.close_menu();
+                                                }
+                                            }
+                                        });
+                                        ui.label(RichText::new("Writes the recipes you know for one tradeskill").small().color(pal.weak));
+                                        ui.add_space(2.0);
+                                    }
+                                }
+                            });
+                        });
+                        let r = menu.response.on_hover_text("Game commands");
+                        Icon::Commands.draw(ui.painter(), r.rect.left_center() + egui::vec2(ui.spacing().button_padding.x + 9., 0.), pal.accent, pal.accent);
+                        if let Some(c) = picked {
+                            self.copy_command(ctx, &c);
+                        }
+                        let mode = if self.settings.night_mode { Icon::Sun } else { Icon::Moon };
+                        if mode.control(ui, "", pal.item, false, egui::vec2(32.,32.)).on_hover_text("Night mode on/off").clicked() {
+                            self.settings.night_mode = !self.settings.night_mode;
+                            self.restyle(ctx);
+                            self.save_settings();
+                        }
+                        if Icon::Help.control(ui, "", pal.quest, false, egui::vec2(32.,32.)).on_hover_text("Help & glossary (F1): what TAKP, ZAM, /way, motes... mean").clicked() {
+                            self.help_open = !self.help_open;
+                        }
                     });
-                    if let Some(c) = picked {
-                        self.copy_command(ctx, &c);
-                    }
-                    let label = if self.settings.night_mode { "☀" } else { "🌙" };
-                    if ui.add(egui::Button::new(RichText::new(label).size(16.0)).min_size(egui::vec2(32.0, 32.0))).on_hover_text("Night mode on/off").clicked() {
-                        self.settings.night_mode = !self.settings.night_mode;
-                        self.restyle(ctx);
-                        self.save_settings();
-                    }
-                    let narrow = ui.ctx().screen_rect().width() < 1480.0;
-                    let (label, color) = if self.watching.is_some() { (if narrow { "👁 Watching" } else { "👁 Watching log" }, pal.good) } else { ("▶ Watch log", pal.amber) };
-                    let b = egui::Button::new(RichText::new(label).strong().color(color)).min_size(egui::vec2(0.0, 32.0)).rounding(8.0);
-                    if ui.add(b).on_hover_text("Reads your eqlog as you play: loot alerts, auto check-offs, your zone, faction changes").clicked() {
-                        self.save_settings();
-                        self.toggle_watch(ctx);
-                    }
-                    if ui.add(egui::Button::new(RichText::new("❓").size(16.0)).min_size(egui::vec2(32.0, 32.0))).on_hover_text("Help & glossary (F1): what TAKP, ZAM, /way, motes... mean").clicked() {
-                        self.help_open = !self.help_open;
-                    }
-                    self.ui_attention_badge(ui);
-                    self.ui_update_badge(ui);
-                    self.ui_char_picker(ui);
-                    if ui.add(egui::Button::new(RichText::new("Compact").size(13.0)).min_size(egui::vec2(32.0, 32.0))).on_hover_text("Compact mode: a small window with just this zone, next steps and warnings").clicked() {
-                        self.set_compact(ctx, true);
-                    }
-                    // to the left of the compact button: the server / zone going down
-                    self.ui_shutdown_badge(ui);
-                    if !rail {
-                    // the sections fill what's left, from the left
-                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                let (qd, qt, _) = self.bar_counts();
-                let conflicts = self.bar_counts().2;
-                let cur = section_of(self.tab);
-                let secs = [
-                    (Section::Home, if self.patch.unread() > 0 { "🏠 Home •".to_string() } else { "🏠 Home".to_string() }, pal.accent, Tab::Home),
-                    (Section::Quests, format!("📜 Quests {qd}/{qt}{}", if conflicts > 0 { "  ⚠" } else { "" }), pal.pink, Tab::Quests),
-                    (Section::Items, "🎒 Items".to_string(), pal.item, Tab::Inventory),
-                    (Section::Character, "👤 Character".to_string(), pal.violet, Tab::Character),
-                    (Section::Combat, if self.combat.active.is_empty() { "⚔ Combat".to_string() } else { "⚔ Combat •".to_string() }, pal.warn, Tab::Fight),
-                    (Section::World, "🗺 World".to_string(), pal.teal, Tab::Map),
-                    (Section::Log, "⚙ Settings".to_string(), pal.weak, Tab::Log),
-                ];
-                // the whole row is theirs now (arrows and the tool buttons are on the row above)
-                let room = ui.available_width();
-                let tight = room < 760.0;
-                // very little room: icons only (the name shows on hover)
-                let icons_only = room < 470.0;
-                for (sec, label, col, first) in secs {
-                    let sel = cur == sec;
-                    let full = label.clone();
-                    let label = if icons_only {
-                        let icon = label.split_whitespace().next().unwrap_or("").to_string();
-                        if sec == Section::Quests && conflicts > 0 { format!("{icon} ⚠") } else { icon }
-                    } else if tight && sec == Section::Quests {
-                        format!("📜 Quests{}", if conflicts > 0 { "  ⚠" } else { "" })
-                    } else {
-                        label
-                    };
-                    let txt = RichText::new(label).strong().size(if room < 640.0 { 12.5 } else if tight { 13.5 } else { 15.0 }).color(if sel { Color32::from_rgb(15, 18, 28) } else { col });
-                    let b = egui::Button::new(txt)
-                        .fill(if sel { col } else { Color32::TRANSPARENT })
-                        .stroke(egui::Stroke::new(if sel { 0.0_f32 } else { 1.0_f32 }, col.linear_multiply(0.6)))
-                        .rounding(8.0)
-                        .min_size(egui::vec2(0.0, 32.0));
-                    if ui.add(b).on_hover_text(full).clicked() && !sel {
-                        self.set_tab(first);
-                    }
-                }
-                    });
-                    }
-                });
-            });
-            ui.add_space(3.0);
-            // row 2: game time, zone and timers, and the search box
-            ui.horizontal(|ui| {
-                let search_w = 230.0_f32.min(ui.available_width() * 0.25);
-                ui.allocate_ui_with_layout(egui::vec2(ui.available_width() - search_w - 8.0, 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     self.ui_clock_strip(ui, pal);
                 });
-                let b = egui::Button::new(RichText::new("🔍 Search everything...   Ctrl+K").color(pal.weak)).min_size(egui::vec2(search_w, 30.0)).rounding(15.0);
-                if ui.add(b).on_hover_text("Quests, items, NPCs, zones, spells, screens - everything in the app (Ctrl+K)").clicked() {
-                    self.cmdk_open = true;
-                    self.cmdk_focus = true;
-                    self.cmdk_sel = 0;
-                }
-            });
-            });
             });
             ui.add_space(4.0);
-            // the panel's bottom line is its frame's margin below the content
-            let bottom = ui.min_rect().bottom() + 2.0;
-            let h = (bottom - panel_top).max(40.0);
-            if (h - fig_h).abs() > 0.5 {
-                ctx.data_mut(|d| d.insert_temp(fig_key, h));
-                ctx.request_repaint();
+            if !rail {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    self.history_buttons(ui, 32.0);
+                    let (qd, qt, conflicts) = self.bar_counts();
+                    let cur = section_of(self.tab);
+                    let secs = [
+                        (Section::Home, if self.patch.unread() > 0 { "Home •".to_string() } else { "Home".to_string() }, pal.accent, Tab::Home),
+                        (Section::Quests, format!("Quests {qd}/{qt}{}", if conflicts > 0 { "  ⚠" } else { "" }), pal.pink, Tab::Quests),
+                        (Section::Items, "Items".to_string(), pal.item, Tab::Inventory),
+                        (Section::Character, "Character".to_string(), pal.violet, Tab::Character),
+                        (Section::Combat, if self.combat.active.is_empty() { "Combat".to_string() } else { "Combat •".to_string() }, pal.warn, Tab::Fight),
+                        (Section::World, "World".to_string(), pal.teal, Tab::Map),
+                        (Section::Log, "Settings".to_string(), pal.quest, Tab::Log),
+                    ];
+                    // Retain labels at the minimum window width and wrap at high zoom.
+                    let room = ui.available_width();
+                    let tight = room < 760.0;
+                    // very little room: icons only (the name shows on hover)
+                    let icons_only = room < 520.0;
+                    for (sec, label, col, first) in secs {
+                        let sel = cur == sec;
+                        let full = label.clone();
+                        let label = if icons_only {
+                            if sec == Section::Quests && conflicts > 0 { "⚠".into() } else { String::new() }
+                        } else if tight && sec == Section::Quests {
+                            format!("Quests{}", if conflicts > 0 { "  ⚠" } else { "" })
+                        } else {
+                            label
+                        };
+                        let r = heraldry::Icon::Section(sec).control(ui, &label, col, sel, egui::vec2(0.,32.));
+                        if r.on_hover_text(full).clicked() && !sel {
+                            self.set_tab(first);
+                        }
+                    }
+                });
+                ui.add_space(3.0);
             }
-            let r = egui::Rect::from_min_size(egui::pos2(fig_left, bottom - h), egui::vec2(h * fig_aspect, h));
-            ui.painter().with_clip_rect(r.expand(1.0)).image(fig.id(), r, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
         });
 
         lap("topbar");
@@ -412,7 +423,7 @@ impl App {
                 });
             });
         });
-        self.ui_whatsnew(ctx);
+        if !self.setup_open { self.ui_whatsnew(ctx); }
         if rail { self.guide_nav(ctx,pal); }
 
         // ---------------- right side: depends on the section
@@ -444,7 +455,7 @@ impl App {
         lap("side");
         // ---------------- center: table
         egui::CentralPanel::default().show(ctx, |ui| {
-            egui::ScrollArea::horizontal().id_salt("section_scroll").auto_shrink([false,true]).show(ui, |ui| self.ui_section_bar(ui, pal));
+            self.ui_section_bar(ui, pal);
             self.ui_items_toolbar(ui, pal);
             self.screen_help(ui);
             match self.tab {

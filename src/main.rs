@@ -36,6 +36,7 @@ mod settings_page;
 mod drops_view;
 mod factions_view;
 mod nav;
+mod heraldry;
 mod frame;
 mod events;
 mod potential;
@@ -1047,12 +1048,12 @@ fn section_of(t: Tab) -> Section {
 
 /// Settings page sections (label, what's in it).
 pub(crate) const SETTINGS_SECTIONS: [(&str, &str); 6] = [
-    ("📂 Setup & folders", "The setup checklist and where your game, logs and loot filter are"),
-    ("🔔 Alerts & sounds", "Loot alerts, pop-ups and each sound's volume"),
-    ("🖥 Overlay & timers", "The in-game overlay, spell timers and problem alerts"),
-    ("📚 Data & updates", "App updates, quest data, wiki/EQProgression checks, Allakhazam lookups and backups"),
-    ("🎨 Display", "Text size, colours, night mode and the help glossary"),
-    ("📋 Commands & log", "Game commands to copy, and what the log reader is doing"),
+    ("Setup & Folders", "The setup checklist and where your game, logs and loot filter are"),
+    ("Alerts & Sounds", "Loot alerts, pop-ups and each sound's volume"),
+    ("Overlay & Timers", "The in-game overlay, spell timers and problem alerts"),
+    ("Data & Updates", "App updates, quest data, wiki/EQProgression checks, Allakhazam lookups and backups"),
+    ("Display", "Text size, colours, night mode and the help glossary"),
+    ("Commands & Log", "Game commands to copy, and what the log reader is doing"),
 ];
 
 impl App {
@@ -3189,7 +3190,7 @@ fn cmd_button(ui: &mut egui::Ui, pal: &Palette, cmd: &str) -> bool {
 fn group_box(ui: &mut egui::Ui, pal: &Palette, title: &str, col: Color32, add: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::none().fill(pal.header_bg).stroke(egui::Stroke::new(1.5_f32, col.linear_multiply(0.6))).rounding(8.0).inner_margin(10.0).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.label(RichText::new(title).strong().size(15.0).color(col));
+        heraldry::heading(ui, title, col, col, 15.0);
         title_rule(ui, col);
         add(ui);
     });
@@ -3201,7 +3202,9 @@ pub(crate) fn title_rule(ui: &mut egui::Ui, col: Color32) {
     ui.add_space(2.0);
     let r = ui.available_rect_before_wrap();
     let y = r.top() + 1.0;
-    ui.painter().line_segment([egui::pos2(r.left(), y), egui::pos2(r.right(), y)], egui::Stroke::new(1.0_f32, col.linear_multiply(0.55)));
+    let start = egui::pos2(r.left(), y);
+    ui.painter().line_segment([start, egui::pos2(r.right(), y)], ui.visuals().widgets.noninteractive.bg_stroke);
+    ui.painter().line_segment([start, egui::pos2((r.left()+32.0).min(r.right()), y)], egui::Stroke::new(2.0_f32, col));
     ui.add_space(7.0);
 }
 

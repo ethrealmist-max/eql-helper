@@ -109,7 +109,7 @@ impl App {
             .inner_margin(egui::Margin::same(10.0))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new(title).strong().size(15.0).color(col));
+                heraldry::heading(ui, title, col, ui.visuals().text_color(), 16.0);
                 title_rule(ui, col);
                 let _ = pal;
                 add(ui)
@@ -122,6 +122,10 @@ impl App {
         let mut go: Option<Jump> = None;
         let mut copied: Option<String> = None;
         egui::ScrollArea::vertical().id_salt("home").auto_shrink([false, false]).show(ui, |ui| {
+            // Keep dense quest details legible without resizing tables on other pages.
+            if let Some(font) = ui.style_mut().text_styles.get_mut(&egui::TextStyle::Small) {
+                font.size = font.size.max(12.5);
+            }
             self.guide_home(ui, pal, &mut go);
             self.ui_turnin_suggest(ui, &pal);
             self.swap_note(ui, &pal);
@@ -215,7 +219,7 @@ impl App {
                         let (d, t) = this.qdata.counts(q, &this.cl_progress);
                         let cc = class_color(&q.class, &pal, night);
                         ui.horizontal(|ui| {
-                            if d < t && ui.small_button(if this.settings.pinned_quest.as_ref()==Some(&q.id) {"Pinned"} else {"Pin"}).on_hover_text("Show this objective with Zirael").clicked() {
+                            if d < t && ui.small_button(if this.settings.pinned_quest.as_ref()==Some(&q.id) {"Pinned"} else {"Pin"}).on_hover_text("Show this quest as your current objective").clicked() {
                                 chosen = Some(q.id.clone());
                             }
                             this.quest_link(ui, &pal, &q.id, RichText::new(format!("{} {}", icons::class(&q.class), q.name)).strong().color(cc));
@@ -673,32 +677,32 @@ impl App {
         };
         let tabs: &[(&str, Tab, &'static str)] = &[
             ("Home - at a glance", Tab::Home, "🏠"),
-            ("Patch notes", Tab::Patches, "📰"),
-            ("This session - coin, motes, fragments, loot", Tab::Session, "⏱"),
-            ("Quest checklists", Tab::Quests, "📜"),
-            ("Drops by zone", Tab::Checklist, "☑"),
-            ("Trip planner", Tab::Trip, "🚩"),
+            ("Patch Notes", Tab::Patches, "📰"),
+            ("This Session - coin, motes, fragments, loot", Tab::Session, "⏱"),
+            ("Quest Checklists", Tab::Quests, "📜"),
+            ("Drops by Zone", Tab::Checklist, "☑"),
+            ("Trip Planner", Tab::Trip, "🚩"),
             ("Plane of Sky", Tab::Sky, "☁"),
-            ("Achievements & keys", Tab::Achievements, "🏆"),
-            ("My quest items (inventory)", Tab::Inventory, "🎒"),
-            ("Spare quest items", Tab::Spares, "♻"),
-            ("Loot history", Tab::History, "🎒"),
-            ("Drop rates", Tab::Drops, "📊"),
+            ("Achievements & Keys", Tab::Achievements, "🏆"),
+            ("My Quest Items (inventory)", Tab::Inventory, "🎒"),
+            ("Spare Quest Items", Tab::Spares, "♻"),
+            ("Loot History", Tab::History, "🎒"),
+            ("Drop Rates", Tab::Drops, "📊"),
             ("Character overview, experience, AAs", Tab::Character, "👤"),
             ("Gear loadouts", Tab::Gear, "🎽"),
-            ("Gear optimizer - best gear you own", Tab::Optimizer, "⚖"),
+            ("Gear Optimizer - best gear you own", Tab::Optimizer, "⚖"),
             ("Buffs & spell stacking", Tab::Stacking, "🔮"),
             ("Potential - motes and fragments", Tab::Potential, "✨"),
             ("Factions", Tab::Factions, "⚖"),
             ("Tradeskills - what to make next", Tab::Tradeskills, "⚒"),
-            ("Damage meter / DPS", Tab::Fight, "⚔"),
-            ("Fight history", Tab::Fights, "📜"),
-            ("Kill tracker", Tab::Kills, "💀"),
+            ("Damage Meter / DPS", Tab::Fight, "⚔"),
+            ("Fight History", Tab::Fights, "📜"),
+            ("Kill Tracker", Tab::Kills, "💀"),
             ("Named spawn timers / respawns", Tab::Spawns, "⏱"),
             ("Raid lockouts / instances", Tab::Lockouts, "⏳"),
-            ("Zone map", Tab::Map, "📍"),
-            ("Leveling route", Tab::Route, "🗺"),
-            ("Game time & timers", Tab::Timers, "⏰"),
+            ("Zone Map", Tab::Map, "📍"),
+            ("Leveling Route", Tab::Route, "🗺"),
+            ("Game Time & Timers", Tab::Timers, "⏰"),
             ("Settings, backups & log", Tab::Log, "⚙"),
         ];
         for (n, t, i) in tabs {
@@ -869,14 +873,38 @@ impl App {
                 egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
                     for (i, h) in hits.iter().enumerate() {
                         let sel = i == self.cmdk_sel;
+                        use heraldry::Icon;
+                        let icon = match &h.jump {
+                            Jump::Tab(t) => Some(Icon::tab(*t)),
+                            Jump::Zone(_) => Some(Icon::Pin),
+                            Jump::Item(_) => Some(Icon::Section(Section::Items)),
+                            Jump::Search(_) => Some(Icon::Search),
+                            Jump::Skill(_) => Some(Icon::Hammer),
+                            Jump::Help(_) => Some(Icon::Help),
+                            Jump::Achievement(_) => Some(Icon::Trophy),
+                            Jump::Raid(_) => Some(Icon::Castle),
+                            Jump::Spell(_) => Some(Icon::Spark),
+                            Jump::Fight(_) => Some(Icon::Section(Section::Combat)),
+                            Jump::Quest(_) => None, // retain class-specific markers
+                        };
+                        let caption = if icon.is_some() { h.title.clone() } else { format!("{}  {}", h.icon, h.title) };
                         let r = ui.add(
-                            egui::Button::new(
-                                RichText::new(format!("{}  {}", h.icon, h.title)).strong().color(if sel { pal.reward } else { ui.visuals().text_color() }),
-                            )
+                            egui::Button::new({
+                                let mut job = egui::text::LayoutJob::default();
+                                job.append(&caption, if icon.is_some() { 24. } else { 0. }, egui::TextFormat {
+                                    font_id: egui::TextStyle::Button.resolve(ui.style()),
+                                    color: if sel { pal.reward } else { ui.visuals().text_color() },
+                                    ..Default::default()
+                                });
+                                job
+                            })
                             .fill(if sel { pal.accent.linear_multiply(0.18) } else { Color32::TRANSPARENT })
-                            .min_size(egui::vec2(w - 20.0, 0.0))
+                            .min_size(egui::vec2(w - 20.0, 26.0))
                             .frame(sel),
                         );
+                        if let Some(icon) = icon {
+                            icon.draw(ui.painter(), r.rect.left_center() + egui::vec2(12.,0.), pal.item, pal.accent);
+                        }
                         if sel && (up || down) {
                             r.scroll_to_me(None);
                         }

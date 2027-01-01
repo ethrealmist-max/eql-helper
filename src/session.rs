@@ -231,7 +231,7 @@ impl App {
         let live = now - cur.end < GAP;
         egui::ScrollArea::vertical().id_salt("session").auto_shrink([false, false]).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(if live { "⏱ This session" } else { "⏱ Last session" }).size(20.0).strong().color(pal.accent));
+                crate::heraldry::heading(ui, if live { "⏱ This Session" } else { "⏱ Last Session" }, pal.accent, pal.accent, 20.);
                 ui.label(RichText::new(format!("{} · started {}{}", lockouts::dur(cur.secs()), ago(cur.start), if live { "" } else { " (you're not on now)" })).color(pal.weak));
             });
             if !cur.zones.is_empty() {
@@ -243,7 +243,7 @@ impl App {
                 egui::Frame::none().fill(pal.header_bg).rounding(8.0).inner_margin(10.0).show(ui, |ui| {
                     ui.set_min_width(150.0);
                     ui.vertical(|ui| {
-                        ui.label(RichText::new(title).small().color(pal.weak));
+                        crate::heraldry::heading(ui, title, col, pal.weak, 12.);
                         ui.label(RichText::new(big).size(20.0).strong().color(col));
                         if !small.is_empty() {
                             ui.label(RichText::new(small).small().color(pal.weak));
@@ -266,7 +266,7 @@ impl App {
                     let all_measured = done.iter().all(|c| c.measured.is_some());
                     tiles.push(("🏰 Crawl rewards", format!("{}{:.0}%", if all_measured { "" } else { "≈" }, sum), format!("{} crawl{} done", done.len(), if done.len() == 1 { "" } else { "s" }), pal.reward));
                 }
-                tiles.push(("🌀 AA points", format!("{}", cur.aa), String::new(), pal.teal));
+                tiles.push(("🌟 AA Points", format!("{}", cur.aa), String::new(), pal.teal));
                 tiles.push(("💀 Kills", format!("{}", cur.kills), rate(cur.kills as f64, ""), pal.warn));
                 tiles.push(("☠ Deaths", format!("{}", cur.deaths), String::new(), if cur.deaths > 0 { pal.warn } else { pal.weak }));
                 tiles.push(("🎒 Items looted", format!("{}", cur.items), String::new(), pal.item));
@@ -415,13 +415,13 @@ impl App {
     /// Dungeon Crawls: this session's (or the last few), with the reward guessed or measured.
     fn ui_crawls(&mut self, ui: &mut egui::Ui, pal: &Palette, since: i64) {
         // finished ones, this session's, and ones you left unfinished (so you can join them)
-        let list: Vec<crate::crawls::Crawl> = self.crawl_runs().into_iter().filter(|c| c.end > 0 || c.start >= since || c.left > 0).rev().take(8).collect();
+        let list: Vec<crate::crawls::Crawl> = self.crawl_runs().into_iter().filter(|c| c.end > 0 || c.start >= since || c.left > 0).rev().take(10).collect();
         if list.is_empty() {
             return;
         }
         ui.add_space(8.0);
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("🏰 Recent Dungeon Crawls").strong());
+            crate::heraldry::heading(ui, "🏰 Recent Dungeon Crawls", pal.reward, ui.visuals().text_color(), 15.);
             let full: Vec<crate::crawls::Crawl> = self.crawl_runs().into_iter().filter(|c| !c.partial).collect();
             let (share, from) = crate::crawls::share(&full, "", "");
             ui.label(RichText::new("(how is the reward worked out?)").small().color(pal.accent)).on_hover_text(format!(

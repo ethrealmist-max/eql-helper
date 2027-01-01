@@ -34,7 +34,7 @@ impl App {
         v
     }
 
-    /// The row under the Items tabs on My quest items / Loot history: scan, look up, and the tab's own actions.
+    /// The row under the Items tabs on My Quest Items / Loot History: scan, look up, and the tab's own actions.
     /// (Its own row, so nothing overlaps on narrower windows.)
     pub(crate) fn ui_items_toolbar(&mut self, ui: &mut egui::Ui, pal: Palette) {
         if !matches!(self.tab, Tab::Inventory | Tab::History) {
@@ -80,86 +80,81 @@ impl App {
 
     /// Second row inside each section: its sub-tabs and its own actions.
     pub(crate) fn ui_section_bar(&mut self, ui: &mut egui::Ui, pal: Palette) {
-        ui.horizontal(|ui| match section_of(self.tab) {
+        ui.horizontal_wrapped(|ui| match section_of(self.tab) {
             Section::Items => {
                 let n_hist = self.history.lock().map(|h| h.entries.values().filter(|e| e.is_quest()).count()).unwrap_or(0);
-                self.sub_tab(ui, Tab::Inventory, "🎒 My quest items".into(), pal.item);
+                self.sub_tab(ui, Tab::Inventory, "My Quest Items".into(), pal.item);
                 let ns = self.spares().0.len();
-                self.sub_tab(ui, Tab::Spares, if ns > 0 { format!("♻ Spare quest items ({ns})") } else { "♻ Spare quest items".into() }, pal.good);
+                self.sub_tab(ui, Tab::Spares, if ns > 0 { format!("Spare Quest Items ({ns})") } else { "Spare Quest Items".into() }, pal.good);
                 let nx = self.my_exalts().0.len();
-                self.sub_tab(ui, Tab::Exalts, if nx > 0 { format!("💎 Exaltations ({nx})") } else { "💎 Exaltations".into() }, pal.teal);
-                self.sub_tab(ui, Tab::Tradeskills, "⚒ Tradeskills".into(), pal.teal);
-                self.sub_tab(ui, Tab::History, format!("📜 Loot history ({n_hist})"), pal.tabs[1]);
-                self.sub_tab(ui, Tab::Drops, "📊 Drop rates".into(), pal.orange);
+                self.sub_tab(ui, Tab::Exalts, if nx > 0 { format!("Exaltations ({nx})") } else { "Exaltations".into() }, pal.teal);
+                self.sub_tab(ui, Tab::Tradeskills, "Tradeskills".into(), pal.teal);
+                self.sub_tab(ui, Tab::History, format!("Loot History ({n_hist})"), pal.tabs[1]);
+                self.sub_tab(ui, Tab::Drops, "Drop Rates".into(), pal.orange);
             }
             Section::Quests => {
                 let (qd, qt, _) = self.bar_counts();
                 let n_done = self.entries.iter().filter(|e| self.cl_progress.is_done(&e.id)).count();
                 let n_all = self.entries.len();
-                self.sub_tab(ui, Tab::Quests, format!("Quest checklists ({qd}/{qt})"), pal.pink);
-                self.sub_tab(ui, Tab::Checklist, format!("Drops by zone ({n_done}/{n_all})"), pal.tabs[2]);
-                self.sub_tab(ui, Tab::Trip, "🚩 Trip planner".into(), pal.amber);
+                self.sub_tab(ui, Tab::Quests, format!("Quest Checklists ({qd}/{qt})"), pal.pink);
+                self.sub_tab(ui, Tab::Checklist, format!("Drops by Zone ({n_done}/{n_all})"), pal.tabs[2]);
+                self.sub_tab(ui, Tab::Trip, "Trip Planner".into(), pal.amber);
                 let (sd, st) = self.sky_counts();
-                self.sub_tab(ui, Tab::Sky, format!("☁ Plane of Sky ({sd}/{st})"), pal.quest);
-                self.sub_tab(ui, Tab::Achievements, "🏆 Achievements & keys".into(), pal.reward);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.sub_tab(ui, Tab::Sky, format!("Plane of Sky ({sd}/{st})"), pal.quest);
+                self.sub_tab(ui, Tab::Achievements, "Achievements & Keys".into(), pal.reward);
+                {
                     if self.qd_busy {
                         ui.spinner();
                         ui.label(RichText::new("updating quest data...").small().color(pal.weak));
-                    } else if ui.small_button("📥 Update quest data").on_hover_text("Pull the quest pages fresh from eqlwiki (about 30 seconds)").clicked() {
+                    } else if heraldry::Icon::Rebirth.button(ui, "Update Quest Data").on_hover_text("Pull the quest pages fresh from eqlwiki (about 30 seconds)").clicked() {
                         self.start_quest_update(ui.ctx());
                     }
-                });
+                }
             }
             Section::Character => {
-                self.sub_tab(ui, Tab::Character, "👤 Overview".into(), pal.violet);
-                self.sub_tab(ui, Tab::Reincarnation, "♻ Reincarnation".into(), pal.teal);
-                self.sub_tab(ui, Tab::Gear, format!("🎽 Gear Loadouts ({})", self.gear.snaps.len()), pal.reward);
-                self.sub_tab(ui, Tab::Optimizer, "⚖ Gear optimizer".into(), pal.amber);
-                self.sub_tab(ui, Tab::Stacking, "🔮 Buffs & stacking".into(), pal.violet);
+                self.sub_tab(ui, Tab::Character, "Overview".into(), pal.violet);
+                self.sub_tab(ui, Tab::Reincarnation, "Reincarnation".into(), pal.teal);
+                self.sub_tab(ui, Tab::Gear, format!("Gear Loadouts ({})", self.gear.snaps.len()), pal.reward);
+                self.sub_tab(ui, Tab::Optimizer, "Gear Optimizer".into(), pal.amber);
+                self.sub_tab(ui, Tab::Stacking, "Buffs & Stacking".into(), pal.violet);
                 let tm = {
                     let now = history::now_secs();
                     let d = self.chr.days.get(&(now + lockouts::pacific_offset(now)).div_euclid(86400));
                     d.map(|d| d.motes.iter().sum::<u32>() + d.frags.iter().sum::<u32>()).unwrap_or(0)
                 };
-                self.sub_tab(ui, Tab::Potential, if tm > 0 { format!("✨ Potential (+{tm} today)") } else { "✨ Potential".into() }, pal.reward);
+                self.sub_tab(ui, Tab::Potential, if tm > 0 { format!("Potential (+{tm} today)") } else { "Potential".into() }, pal.reward);
                 let nf = self.fac_list.iter().filter(|f| f.value != 0).count();
-                self.sub_tab(ui, Tab::Factions, if nf > 0 { format!("⚖ Factions ({nf})") } else { "⚖ Factions".into() }, pal.orange);
+                self.sub_tab(ui, Tab::Factions, if nf > 0 { format!("Factions ({nf})") } else { "Factions".into() }, pal.orange);
                 if self.tab == Tab::Gear {
                     self.ui_scan_controls(ui, pal);
                 }
             }
             Section::Combat => {
-                self.sub_tab(ui, Tab::Fight, if self.combat.active.is_empty() { "⚔ Damage meter".into() } else { "⚔ Damage meter (fighting)".into() }, pal.warn);
-                self.sub_tab(ui, Tab::Fights, format!("📜 Fight history ({})", self.combat.history.len()), pal.amber);
-                self.sub_tab(ui, Tab::Kills, "💀 Kill tracker".into(), pal.reward);
-                self.sub_tab(ui, Tab::Spawns, "⏱ Spawn timers".into(), pal.amber);
-                self.sub_tab(ui, Tab::Lockouts, "⏳ Lockouts".into(), pal.quest);
+                self.sub_tab(ui, Tab::Fight, if self.combat.active.is_empty() { "Damage Meter".into() } else { "Damage Meter (fighting)".into() }, pal.warn);
+                self.sub_tab(ui, Tab::Fights, format!("Fight History ({})", self.combat.history.len()), pal.amber);
+                self.sub_tab(ui, Tab::Kills, "Kill Tracker".into(), pal.reward);
+                self.sub_tab(ui, Tab::Spawns, "Spawn Timers".into(), pal.amber);
+                self.sub_tab(ui, Tab::Lockouts, "Lockouts".into(), pal.quest);
             }
             Section::World => {
-                self.sub_tab(ui, Tab::Map, "📍 Zone map".into(), pal.teal);
-                self.sub_tab(ui, Tab::Route, "🗺 Leveling route 1-55".into(), pal.reward);
-                self.sub_tab(ui, Tab::Timers, "⏰ Game time & timers".into(), pal.quest);
+                self.sub_tab(ui, Tab::Map, "Zone Map".into(), pal.teal);
+                self.sub_tab(ui, Tab::Route, "Leveling Route 1-55".into(), pal.reward);
+                self.sub_tab(ui, Tab::Timers, "Game Time & Timers".into(), pal.quest);
             }
             Section::Home => {
-                self.sub_tab(ui, Tab::Home, "🏠 At a glance".into(), pal.accent);
-                self.sub_tab(ui, Tab::Session, "⏱ This session".into(), pal.amber);
-                self.sub_tab(ui, Tab::Crawls, "🏰 Dungeon Crawls".into(), pal.reward);
-                self.sub_tab(ui, Tab::LogSearch, "📜 Log search".into(), pal.teal);
+                self.sub_tab(ui, Tab::Home, "At a Glance".into(), pal.accent);
+                self.sub_tab(ui, Tab::Session, "This Session".into(), pal.amber);
+                self.sub_tab(ui, Tab::Crawls, "Dungeon Crawls".into(), pal.reward);
+                self.sub_tab(ui, Tab::LogSearch, "Log Search".into(), pal.teal);
                 let un = self.patch.unread();
-                self.sub_tab(ui, Tab::Patches, if un > 0 { format!("📰 Patch notes ({un} new)") } else { "📰 Patch notes".into() }, pal.pink);
+                self.sub_tab(ui, Tab::Patches, if un > 0 { format!("Patch Notes ({un} new)") } else { "Patch Notes".into() }, pal.pink);
             }
             Section::Log => {
                 // the settings' parts as sub-tabs, like every other section
                 for (i, (label, tip)) in SETTINGS_SECTIONS.iter().enumerate() {
                     let sel = self.set_sec == i;
                     let col = pal.accent;
-                    let b = egui::Button::new(RichText::new(*label).strong().color(if sel { Color32::from_gray(20) } else { col }))
-                        .fill(if sel { col } else { Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 28) })
-                        .stroke(egui::Stroke::new(1.0_f32, col.linear_multiply(0.6)))
-                        .rounding(8.0)
-                        .min_size(egui::vec2(0.0, 28.0));
-                    if ui.add(b).on_hover_text(*tip).clicked() {
+                    if heraldry::SETTINGS[i].control(ui, label, col, sel, egui::vec2(0.,29.)).on_hover_text(*tip).clicked() {
                         self.set_sec = i;
                     }
                 }
@@ -168,7 +163,7 @@ impl App {
         ui.separator();
     }
 
-    /// Scan inventory / copy command / look up an item: shared by My quest items, Loot history and Gear Loadouts.
+    /// Scan inventory / copy command / look up an item: shared by My Quest Items, Loot History and Gear Loadouts.
     pub(crate) fn ui_scan_controls(&mut self, ui: &mut egui::Ui, pal: Palette) {
                 ui.separator();
                 if self.busy {
@@ -201,35 +196,62 @@ impl App {
                 ui.separator();
                 let r = ui.add(egui::TextEdit::singleline(&mut self.lookup_text).desired_width(180.0).hint_text("look up an item..."));
                 let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                if ui.button("🔍 Look up").clicked() || enter {
+                if crate::heraldry::Icon::Search.button(ui, "Look up").clicked() || enter {
                     let ctx = ui.ctx().clone();
                     self.start_lookup(&ctx);
                 }
     }
 
-    /// A sub-tab: a pill in its own colour - outlined and tinted, filled solid when it's the open one.
     pub(crate) fn sub_tab(&mut self, ui: &mut egui::Ui, t: Tab, label: String, col: Color32) {
         let sel = self.tab == t;
-        let dark = ui.visuals().dark_mode;
-        let tint = |a: u8| Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), a);
-        let (fill, text) = if sel {
-            // solid, with dark or light text whichever reads better on it
-            let lum = 0.299 * col.r() as f32 + 0.587 * col.g() as f32 + 0.114 * col.b() as f32;
-            (col, if lum > 140.0 { Color32::from_gray(20) } else { Color32::WHITE })
-        } else {
-            (tint(if dark { 28 } else { 36 }), col)
-        };
-        let r = ui
-            .add(
-                egui::Button::new(RichText::new(label).strong().color(text))
-                    .fill(fill)
-                    .stroke(egui::Stroke::new(if sel { 1.5_f32 } else { 1.0_f32 }, if sel { col } else { tint(150) }))
-                    .rounding(7.0)
-                    .min_size(egui::vec2(0.0, 24.0)),
-            )
-            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let r = heraldry::Icon::tab(t).control(ui, &label, col, sel, egui::vec2(0.,29.));
         if r.clicked() && !sel {
             self.set_tab(t);
+        }
+    }
+}
+
+// Choose the higher-contrast foreground, including for dim night-mode fills.
+pub(crate) fn tab_ink(fill: Color32) -> Color32 {
+    let rgb = egui::Rgba::from(fill);
+    let luminance = 0.2126 * rgb.r() + 0.7152 * rgb.g() + 0.0722 * rgb.b();
+    if luminance > 0.179 { Color32::BLACK } else { Color32::WHITE }
+}
+
+#[test]
+fn selected_tab_contrast() {
+    for mode in 0..=2 {
+        let p = crate::theme::palette_mode(mode);
+        for fill in [p.item, p.good, p.teal, p.orange, p.pink, p.amber, p.quest,
+                     p.reward, p.violet, p.warn, p.accent, p.tabs[1], p.tabs[2]] {
+            let rgb = egui::Rgba::from(fill);
+            let y = 0.2126 * rgb.r() + 0.7152 * rgb.g() + 0.0722 * rgb.b();
+            let contrast = if tab_ink(fill) == Color32::BLACK {
+                (y + 0.05) / 0.05
+            } else {
+                1.05 / (y + 0.05)
+            };
+            assert!(contrast >= 4.5, "mode {mode}, {fill:?}: {contrast}");
+        }
+    }
+}
+
+impl App {
+    pub(crate) fn history_buttons(&mut self, ui: &mut egui::Ui, width: f32) {
+        for (back, label, hint) in [
+            (true, "Back", "Back (mouse back button, Alt+Left)"),
+            (false, "Forward", "Forward (mouse forward button, Alt+Right)"),
+        ] {
+            let enabled = if back { !self.nav_back.is_empty() } else { !self.nav_fwd.is_empty() };
+            let button = egui::Button::new("").min_size(egui::vec2(width, 32.0));
+            let r = ui.add_enabled(enabled, button).on_hover_text(hint);
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
+            let icon = if back { heraldry::Icon::Back } else { heraldry::Icon::Forward };
+            let ink = if enabled { self.pal.item } else { self.pal.weak.gamma_multiply(0.55) };
+            icon.draw(ui.painter(), r.rect.center(), ink, ink);
+            if r.clicked() {
+                self.nav_go(back);
+            }
         }
     }
 }

@@ -152,10 +152,12 @@ impl App {
             ui.ctx().request_repaint_after(Duration::from_millis(120));
         }
         let (base, bright) = if urgent { (Color32::from_rgb(150, 20, 30), Color32::from_rgb(235, 50, 60)) } else if n > 0 { (Color32::from_rgb(140, 80, 10), Color32::from_rgb(230, 150, 30)) } else { (Color32::from_rgb(70, 70, 80), Color32::from_rgb(90, 90, 100)) };
-        let fill = if n > 0 { lerp_col(base, bright, pulse) } else { base };
-        let label = if n > 0 { format!("🚨 {n} need{} attention", if n == 1 { "s" } else { "" }) } else { format!("🔔 {}", items.len()) };
-        let b = egui::Button::new(RichText::new(label).strong().size(15.0).color(Color32::WHITE)).fill(fill).stroke(egui::Stroke::new(2.0_f32, bright)).rounding(8.0).min_size(egui::vec2(0.0, 32.0));
-        if ui.add(b).on_hover_text(items.iter().map(|a| format!("{} {}", a.icon, a.title)).collect::<Vec<_>>().join("\n")).clicked() {
+        let border = if n > 0 { lerp_col(base, bright, pulse) } else { bright };
+        let label = if n > 0 { format!("{n} need{} attention", if n == 1 { "s" } else { "" }) } else { items.len().to_string() };
+        let icon = if n > 0 { crate::heraldry::Icon::Alert } else { crate::heraldry::Icon::Bell };
+        let response = icon.control(ui, &label, base, true, egui::vec2(0.,32.));
+        ui.painter().rect_stroke(response.rect, 6., egui::Stroke::new(2.0_f32, border));
+        if response.on_hover_text(items.iter().map(|a| format!("{} {}", a.icon, a.title)).collect::<Vec<_>>().join("\n")).clicked() {
             self.attn_open = !self.attn_open;
         }
     }

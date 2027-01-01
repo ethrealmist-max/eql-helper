@@ -468,7 +468,7 @@ impl App {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(format!("https://www.eqprogression.com/?s={}", urlencoding::encode(&n))));
                 ui.close_menu();
             }
-            if ui.button("📋 Copy name").clicked() {
+            if crate::heraldry::Icon::Copy.button(ui, "Copy name").clicked() {
                 ui.ctx().copy_text(n.clone());
                 ui.close_menu();
             }
@@ -700,11 +700,11 @@ impl App {
                                 };
                                 let name = a.name.clone();
                                 r.context_menu(|ui| {
-                                    if ui.button("🔗 Look it up on the EQL wiki").clicked() {
+                                    if crate::heraldry::Icon::Link.button(ui, "Look it up on the EQL wiki").clicked() {
                                         ui.ctx().open_url(egui::OpenUrl::new_tab(format!("https://eqlwiki.com/index.php?search={}", urlencoding::encode(&name))));
                                         ui.close_menu();
                                     }
-                                    if ui.button("📋 Copy name").clicked() {
+                                    if crate::heraldry::Icon::Copy.button(ui, "Copy name").clicked() {
                                         ui.ctx().copy_text(name.clone());
                                         ui.close_menu();
                                     }

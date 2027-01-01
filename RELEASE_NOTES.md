@@ -1,3 +1,16 @@
+EQL Helper 2.1.0
+
+- A new look throughout: hand-drawn icons replace the emoji on buttons, menus and right-click menus.
+- A drawn "EQL HELPER" logo next to Zirael at the top left.
+- The left-hand menu is redrawn, with the Back and Forward buttons now at its top.
+- Headings have a short coloured underline, and titles use Title Case.
+- The top bar rearranges itself neatly on narrow windows and at large text sizes, and Zirael
+  always stands on its bottom line.
+- Current objective: "Switch quest" shows how many quests you can switch to, and on narrow
+  windows the field notes move below the objective instead of being squeezed beside it.
+- Small text on Home is a little larger, and Recent Dungeon Crawls shows the last 10 runs.
+- Night mode is a little brighter and easier to read.
+
 EQL Helper 2.0.1
 
 - The app icon now comes in every size Windows uses (16 to 256 pixels), so Zirael shows up sharp

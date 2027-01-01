@@ -382,7 +382,7 @@ impl App {
                     ui.label(RichText::new("🚩 Trip plan").strong().size(17.0));
                     let n: usize = bank.len() + zones.iter().map(|z| z.lines.len()).sum::<usize>();
                     ui.label(RichText::new(format!("{n} errands in {} zone(s)", zones.len())).color(pal.weak));
-                    if ui.button("📋 Copy for Discord").clicked() {
+                    if crate::heraldry::Icon::Copy.button(ui, "Copy for Discord").clicked() {
                         ui.ctx().copy_text(self.trip_text(true));
                         self.status = "Trip plan copied - paste it in Discord.".into();
                     }
