@@ -408,7 +408,7 @@ impl App {
             return;
         }
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("⚒ Tradeskills").strong().size(18.0).color(pal.accent));
+            crate::heraldry::label(ui, RichText::new("⚒ Tradeskills").strong().size(18.0).color(pal.accent));
             ui.label(RichText::new("Kunark era · levels update by themselves from \"You have become better at...\" in your log, or type yours in").small().color(pal.weak));
             self.help_q(ui, "Tradeskills", "Pick a skill: the best next combines for your level (using what you already have), where to buy, forage or farm the rest, and the classic skill-up route.");
         });
@@ -473,11 +473,11 @@ impl App {
                 ui.label(RichText::new(format!("combine in: {}", info.container)).small().color(pal.teal));
             }
             if let Some(w) = &info.wiki {
-                if ui.small_button("📖 EQL wiki").on_hover_text(w).clicked() {
+                if crate::heraldry::small_button(ui, "📖 EQL wiki").on_hover_text(w).clicked() {
                     let _ = open::that(w);
                 }
             }
-            if ui.small_button("🗺 skill-up guide").on_hover_text(&info.guide).clicked() {
+            if crate::heraldry::small_button(ui, "🗺 skill-up guide").on_hover_text(&info.guide).clicked() {
                 let _ = open::that(&info.guide);
             }
             if level < 21 {
@@ -539,10 +539,10 @@ impl App {
                             ui.label(RichText::new(format!("≈ {} a combine", coin(p.cost))).small().color(pal.amber)).on_hover_text("Vendor prices from TAKP for the parts you'd buy (before Charisma discounts). Kept tools aren't counted.");
                         }
                         if p.can_now {
-                            ui.label(RichText::new("✔ you have everything").small().strong().color(pal.good));
+                            crate::heraldry::label(ui, RichText::new("✔ you have everything").small().strong().color(pal.good));
                         }
                         if let Some(rt) = &p.on_route {
-                            ui.label(RichText::new(format!("🗺 guide: {}", if rt.is_empty() { "route" } else { rt })).small().color(pal.violet));
+                            crate::heraldry::label(ui, RichText::new(format!("🗺 guide: {}", if rt.is_empty() { "route" } else { rt })).small().color(pal.violet));
                         }
                         if let Some(c) = &r.container {
                             ui.label(RichText::new(format!("in: {c}")).small().color(pal.teal));
@@ -586,8 +586,8 @@ impl App {
                         if !need.is_empty() {
                             ui.horizontal_wrapped(|ui| {
                                 ui.add_space(28.0);
-                                ui.label(RichText::new(format!("💰 For 20 combines: {}{}", need.join(", "), if p.cost > 0 { format!("  (≈ {})", coin(p.cost * 20)) } else { String::new() })).small().color(pal.amber));
-                                if ui.small_button("📋 Copy").clicked() {
+                                crate::heraldry::label(ui, RichText::new(format!("💰 For 20 combines: {}{}", need.join(", "), if p.cost > 0 { format!("  (≈ {})", coin(p.cost * 20)) } else { String::new() })).small().color(pal.amber));
+                                if crate::heraldry::small_button(ui, "📋 Copy").clicked() {
                                     ui.ctx().copy_text(format!("{} x20: {}", r.name, need.join(", ")));
                                 }
                             });
@@ -623,7 +623,7 @@ impl App {
                             ui.label(RichText::new(st.ingredients.join(" + ")).small().color(pal.weak));
                         }
                         if st.kunark == Some(false) {
-                            ui.label(RichText::new("⚠ needs Velious-or-later items").small().color(pal.amber));
+                            crate::heraldry::label(ui, RichText::new("⚠ needs Velious-or-later items").small().color(pal.amber));
                         }
                     });
                 }

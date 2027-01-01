@@ -222,7 +222,7 @@ impl App {
                     });
                 }
                 Stage::Ready => {
-                    ui.label(RichText::new("✔ The new version is in place.").strong().color(pal.good));
+                    crate::heraldry::label(ui, RichText::new("✔ The new version is in place.").strong().color(pal.good));
                     if ui.button(RichText::new("Restart now").strong()).clicked() {
                         match restart() {
                             Ok(()) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
@@ -231,7 +231,7 @@ impl App {
                     }
                 }
                 Stage::Failed(e) => {
-                    ui.label(RichText::new(format!("⚠ {e}")).color(pal.warn));
+                    crate::heraldry::label(ui, RichText::new(format!("⚠ {e}")).color(pal.warn));
                 }
                 Stage::Idle => {}
             }
@@ -247,7 +247,7 @@ impl App {
                         });
                     }
                     ui.horizontal_wrapped(|ui| {
-                        if self.upd_stage != Stage::Ready && self.upd_stage != Stage::Downloading && ui.button(RichText::new("⬆ Update EQL Helper now").strong()).clicked() {
+                        if self.upd_stage != Stage::Ready && self.upd_stage != Stage::Downloading && crate::heraldry::button(ui, RichText::new("⬆ Update EQL Helper now").strong()).clicked() {
                             self.update_install(&ctx);
                         }
                         if !r.page.is_empty() && ui.small_button("See it on GitHub").clicked() {
@@ -260,7 +260,7 @@ impl App {
                     });
                 }
                 Some(r) => {
-                    ui.label(RichText::new(format!("✔ You're up to date (newest is {}).", r.tag)).color(pal.good));
+                    crate::heraldry::label(ui, RichText::new(format!("✔ You're up to date (newest is {}).", r.tag)).color(pal.good));
                 }
                 None => {}
             }

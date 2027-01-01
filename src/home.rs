@@ -171,12 +171,12 @@ impl App {
                         if let Some(t) = &self.zone_tier {
                             ui.label(RichText::new(t).strong().color(pal.violet));
                         }
-                        if ui.small_button("🗺 map").clicked() {
+                        if crate::heraldry::small_button(ui, "🗺 map").clicked() {
                             go = Some(Jump::Zone(z.clone()));
                         }
                     }
                     None => {
-                        ui.label(RichText::new("📍 Zone unknown - start watching your log").size(18.0).color(pal.weak));
+                        crate::heraldry::label(ui, RichText::new("📍 Zone unknown - start watching your log").size(18.0).color(pal.weak));
                     }
                 }
                 ui.add_space(16.0);
@@ -206,7 +206,7 @@ impl App {
                 Self::card(ui, &pal, &title, pal.amber, |ui| {
                     if qs.is_empty() {
                         ui.label(RichText::new("Nothing yet. Star (★) quests in the Quests tab to follow them here.").color(pal.weak));
-                        if ui.button("📜 Open Quests").clicked() {
+                        if crate::heraldry::button(ui, "📜 Open Quests").clicked() {
                             *go = Some(Jump::Tab(Tab::Quests));
                         }
                     }
@@ -244,7 +244,7 @@ impl App {
                                     }
                                 }
                                 if let Some((label, coords, _)) = &st.way {
-                                    if ui.small_button(RichText::new(format!("📍 {label}")).small()).on_hover_text(format!("/way {coords} - click to copy")).clicked() {
+                                    if crate::heraldry::small_button(ui, RichText::new(format!("📍 {label}")).small()).on_hover_text(format!("/way {coords} - click to copy")).clicked() {
                                         *cp = Some(format!("/way {coords}"));
                                     }
                                 }
@@ -379,10 +379,10 @@ impl App {
                             ui.label(RichText::new(format!("+{} more - see the side panel in Quests", needs.len() - 10)).small().color(pal.weak));
                         }
                         ui.horizontal(|ui| {
-                            if ui.small_button("🗺 Show on map").clicked() {
+                            if crate::heraldry::small_button(ui, "🗺 Show on map").clicked() {
                                 *go = Some(Jump::Zone(z.clone()));
                             }
-                            if ui.small_button("🚩 Plan a trip").clicked() {
+                            if crate::heraldry::small_button(ui, "🚩 Plan a trip").clicked() {
                                 *go = Some(Jump::Tab(Tab::Trip));
                             }
                         });

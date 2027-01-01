@@ -158,7 +158,7 @@ impl App {
         let d = data();
         let mine = self.sky_my_classes();
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("☁ Plane of Sky class tests").strong().size(16.0).color(pal.quest));
+            crate::heraldry::label(ui, RichText::new("☁ Plane of Sky class tests").strong().size(16.0).color(pal.quest));
             let (dn, t) = self.sky_counts();
             let fin = d.classes.iter().filter(|c| self.sky_class_done(c)).count();
             ui.label(RichText::new(format!("{fin}/{} classes finished · {dn}/{t} tests", d.classes.len())).color(if dn == t && t > 0 { pal.good } else { pal.weak }));
@@ -262,7 +262,7 @@ impl App {
                                 self.ent(ui, &t.reward, sources::Ent::Item, RichText::new(&t.reward).strong().color(if done { pal.good } else { pal.item }));
                                 ui.label(RichText::new(format!("{} · say \"{}\"", t.quest, t.phrase)).small().color(pal.weak));
                                 if done {
-                                    ui.label(RichText::new(format!("✔ {why}")).small().color(pal.good));
+                                    crate::heraldry::label(ui, RichText::new(format!("✔ {why}")).small().color(pal.good));
                                 }
                             });
                             if done {

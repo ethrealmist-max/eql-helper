@@ -154,7 +154,7 @@ impl App {
                     .color(pal.weak),
             );
             ui.horizontal_wrapped(|ui| {
-                if ui.button(RichText::new("💾 Back up now").strong()).clicked() {
+                if crate::heraldry::button(ui, RichText::new("💾 Back up now").strong()).clicked() {
                     self.status = match now() {
                         Some(n) => format!("Backed up as \"{n}\"."),
                         None => "Nothing to back up yet (or a backup was already made this minute).".into(),
@@ -188,7 +188,7 @@ impl App {
                 });
             }
             #[cfg(windows)]
-            if ui.small_button("📂 Open backups folder").clicked() {
+            if crate::heraldry::small_button(ui, "📂 Open backups folder").clicked() {
                 let _ = std::fs::create_dir_all(dir());
                 let _ = std::process::Command::new("explorer").arg(dir()).spawn();
             }

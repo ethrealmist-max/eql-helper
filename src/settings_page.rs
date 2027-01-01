@@ -54,7 +54,7 @@ impl App {
                                 if ui.checkbox(&mut self.settings.popup, "Show alerts on the overlay (the last 3)").on_hover_text("Quest items, steps done, level-ups, raid resets, timers - the newest three show on the in-game overlay").changed() {
                                     self.save_settings();
                                 }
-                                if ui.button("❓ Help & glossary").clicked() {
+                                if crate::heraldry::button(ui, "❓ Help & glossary").clicked() {
                                     self.help_open = true;
                                 }
                             });
@@ -288,7 +288,7 @@ impl App {
                                 let (t, c) = if self.watching.is_some() { ("Watching your log", pal.good) } else { ("Not watching", pal.weak) };
                                 ui.label(RichText::new(t).strong().color(c));
                                 if let Some(z) = &self.current_zone {
-                                    ui.label(RichText::new(format!("📍 {z}")).color(pal.reward));
+                                    crate::heraldry::label(ui, RichText::new(format!("📍 {z}")).color(pal.reward));
                                 }
                             });
                             egui::ScrollArea::vertical().id_salt("activity").stick_to_bottom(true).max_height(520.0).auto_shrink([false, true]).show(ui, |ui| {
@@ -314,7 +314,7 @@ impl App {
         let mut changed = false;
         let mut test: Option<&str> = None;
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("🔊 Master volume").strong());
+            crate::heraldry::label(ui, RichText::new("🔊 Master volume").strong());
             changed |= ui.add(egui::Slider::new(&mut self.settings.master_volume, 0.0..=2.0).step_by(0.05).custom_formatter(|v, _| format!("{:.0}%", v * 100.0))).changed();
             if self.settings.sound == Sound::WindowsDing {
                 ui.label(RichText::new("(Windows sounds play at Windows' volume - pick Soft chime to set volumes here)").small().color(pal.amber));
@@ -443,7 +443,7 @@ impl App {
         if let Some((n, lines)) = quests::looks_thin(q) {
             egui::Frame::none().fill(pal.amber.linear_multiply(0.12)).rounding(6.0).inner_margin(6.0).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(format!("⚠ This quest may be incomplete: {n} steps here, but its wiki checklist has {lines}.")).strong().color(pal.amber));
+                    crate::heraldry::label(ui, RichText::new(format!("⚠ This quest may be incomplete: {n} steps here, but its wiki checklist has {lines}.")).strong().color(pal.amber));
                     if ui.small_button("Open the wiki page").clicked() {
                         let _ = open::that(&q.url);
                     }
@@ -514,7 +514,7 @@ impl App {
             }
             if self.settings.offline {
                 egui::Frame::none().fill(pal.amber.linear_multiply(0.12)).rounding(6.0).inner_margin(8.0).show(ui, |ui| {
-                    ui.label(RichText::new("⚠ While Offline Only Mode is on, these don't work:").strong().color(pal.amber));
+                    crate::heraldry::label(ui, RichText::new("⚠ While Offline Only Mode is on, these don't work:").strong().color(pal.amber));
                     for l in OFFLINE_LOSES {
                         ui.horizontal_wrapped(|ui| {
                             ui.add_space(10.0);

@@ -267,7 +267,7 @@ impl App {
                             .show(ui, |ui| {
                                 if let Some(r) = &s.reward {
                                     ui.horizontal(|ui| {
-                                        ui.label(RichText::new("🎁 This stage gives").small().color(pal.weak));
+                                        crate::heraldry::label(ui, RichText::new("🎁 This stage gives").small().color(pal.weak));
                                         self.item_icon(ui, r, 22.0);
                                         self.ent(ui, r, sources::Ent::Item, RichText::new(r).color(pal.item));
                                     });
@@ -310,7 +310,7 @@ impl App {
                                         for c in &st.checks {
                                             ui.horizontal_wrapped(|ui| {
                                                 ui.add_space(30.0);
-                                                ui.label(RichText::new("📖 check:").small().strong().color(pal.amber)).on_hover_text("From the wiki page of this step's NPC or item - something the quest page itself doesn't say");
+                                                crate::heraldry::label(ui, RichText::new("📖 check:").small().strong().color(pal.amber)).on_hover_text("From the wiki page of this step's NPC or item - something the quest page itself doesn't say");
                                                 ui.add(egui::Label::new(RichText::new(c).small().color(pal.amber)).wrap());
                                             });
                                         }
@@ -423,7 +423,7 @@ impl App {
                 ui.label(RichText::new(a).small().color(pal.teal));
             }
             if mark.done && mark.auto && !mark.why.is_empty() {
-                ui.label(RichText::new(format!("✔ {}", mark.why)).small().color(pal.good));
+                crate::heraldry::label(ui, RichText::new(format!("✔ {}", mark.why)).small().color(pal.good));
                 if ui.small_button("↶ undo").on_hover_text("Ticked automatically - click if that was wrong (it won't tick itself again)").clicked() {
                     toggles.push((id.to_string(), false));
                 }
@@ -551,12 +551,12 @@ impl App {
                 }
                 if let Some(it) = item {
                     if let Some(r) = self.rate_for(it, mob) {
-                        ui.label(RichText::new(format!("📊 you: {r}")).small().color(pal.violet)).on_hover_text("From your own logs (Items > Drop rates)");
+                        crate::heraldry::label(ui, RichText::new(format!("📊 you: {r}")).small().color(pal.violet)).on_hover_text("From your own logs (Items > Drop rates)");
                     }
                 } else {
                     let k = self.drops.kills_of(mob);
                     if k > 0 {
-                        ui.label(RichText::new(format!("📊 you've killed {k}")).small().color(pal.violet));
+                        crate::heraldry::label(ui, RichText::new(format!("📊 you've killed {k}")).small().color(pal.violet));
                     }
                 }
             });
@@ -570,7 +570,7 @@ impl App {
         if kills.is_empty() && unnamed {
             ui.horizontal_wrapped(|ui| {
                 ui.add_space(30.0);
-                ui.label(RichText::new("⚔ Kill: not named in the guides - check the links").small().color(pal.weak));
+                crate::heraldry::label(ui, RichText::new("⚔ Kill: not named in the guides - check the links").small().color(pal.weak));
             });
         }
     }
@@ -666,7 +666,7 @@ impl App {
                 self.save_settings();
             }
             if let Some(z) = self.current_zone.clone() {
-                if ui.button(RichText::new(format!("📍 Jump to {z}")).color(pal.reward)).clicked() {
+                if crate::heraldry::button(ui, RichText::new(format!("📍 Jump to {z}")).color(pal.reward)).clicked() {
                     self.scroll_to_zone = true;
                 }
             }
@@ -694,7 +694,7 @@ impl App {
                 head = head.color(if sd == stop.steps.len() { pal.good } else if here { pal.reward } else if stop.errand { pal.orange } else { pal.quest });
                 let resp = egui::CollapsingHeader::new(head).id_salt(("stop", n, &stop.zone)).default_open(sd < stop.steps.len()).show(ui, |ui| {
                     if here {
-                        ui.label(RichText::new("📍 You are here").strong().color(pal.reward));
+                        crate::heraldry::label(ui, RichText::new("📍 You are here").strong().color(pal.reward));
                     }
                     for st in &stop.steps {
                         if self.settings.route_hide_done && self.cl_progress.is_done(&st.id) {
@@ -853,7 +853,7 @@ impl App {
                 let zdone = all_in_zone.iter().filter(|e| self.cl_progress.is_done(&e.id)).count();
                 let head = RichText::new(format!("{zone}   {zdone}/{}", all_in_zone.len())).strong().color(if zdone == all_in_zone.len() { pal.good } else { pal.conts[(*co).min(6)] });
                 let zr = egui::CollapsingHeader::new(head).id_salt(zone).default_open(true).show(ui, |ui| {
-                    if ui.small_button(RichText::new(format!("🗺 {zone} map")).color(pal.teal)).on_hover_text("Open this zone's map").clicked() {
+                    if crate::heraldry::small_button(ui, RichText::new(format!("🗺 {zone} map")).color(pal.teal)).on_hover_text("Open this zone's map").clicked() {
                         *self.ent_jump.borrow_mut() = Some(home::Jump::Zone(zone.clone()));
                     }
                     for &i in idxs {
@@ -891,7 +891,7 @@ impl App {
                                         ui.label(RichText::new("shared").small().color(pal.quest));
                                     }
                                     if mark.done && mark.auto {
-                                        ui.label(RichText::new(format!("✔ {}", mark.why)).small().color(pal.good));
+                                        crate::heraldry::label(ui, RichText::new(format!("✔ {}", mark.why)).small().color(pal.good));
                                     }
                                     let pill = if e.q == QuestLine::Epic {
                                         let cname = checklist_data::CLASSES.iter().find(|c| c.0 == e.tag).map(|c| c.1).unwrap_or(&e.tag);
@@ -921,7 +921,7 @@ impl App {
                                 if !e.ways.is_empty() {
                                     ui.horizontal_wrapped(|ui| {
                                         for (label, cmd) in &e.ways {
-                                            if ui.small_button(RichText::new(format!("📍 {label}: {cmd}")).color(pal.good)).on_hover_text("Click to copy, then paste in game").clicked() {
+                                            if crate::heraldry::small_button(ui, RichText::new(format!("📍 {label}: {cmd}")).color(pal.good)).on_hover_text("Click to copy, then paste in game").clicked() {
                                                 copied = Some(cmd.clone());
                                             }
                                         }
@@ -1153,7 +1153,7 @@ impl App {
                                 }
                                 if h.how == "kill" {
                                     if let Some(r) = self.rate_for(&n.item, m) {
-                                        ui.label(RichText::new(format!("📊 {r}")).small().color(pal.orange)).on_hover_text(format!("Your own rate from {m}, counted from your log"));
+                                        crate::heraldry::label(ui, RichText::new(format!("📊 {r}")).small().color(pal.orange)).on_hover_text(format!("Your own rate from {m}, counted from your log"));
                                     }
                                 }
                                 sources_menu(ui, &pal, m, sources::Ent::Npc, &n.links);
@@ -1413,7 +1413,7 @@ impl App {
         if let Some(pid) = &q.parent {
             if let Some((pi, p)) = self.qdata.quests.iter().enumerate().find(|(_, x)| &x.id == pid) {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("🔗 Part of").small().color(pal.weak));
+                    crate::heraldry::label(ui, RichText::new("🔗 Part of").small().color(pal.weak));
                     if ui.link(RichText::new(&p.name).small().color(pal.accent)).clicked() {
                         jump(ui, pi);
                     }

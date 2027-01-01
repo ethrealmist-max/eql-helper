@@ -271,12 +271,12 @@ impl App {
             );
             ui.horizontal_wrapped(|ui| {
                 if self.settings.archive_pending {
-                    ui.label(RichText::new("⏳ Couldn't open the log - trying again every minute.").color(pal.amber));
+                    crate::heraldry::label(ui, RichText::new("⏳ Couldn't open the log - trying again every minute.").color(pal.amber));
                     if ui.small_button("Cancel").clicked() {
                         self.settings.archive_pending = false;
                         self.save_settings();
                     }
-                } else if ui.button("🗄 Archive my log now").on_hover_text("Works while you play - the log is copied, checked, then emptied and the game keeps writing to it").clicked() {
+                } else if crate::heraldry::button(ui, "🗄 Archive my log now").on_hover_text("Works while you play - the log is copied, checked, then emptied and the game keeps writing to it").clicked() {
                     self.archive_log(false);
                 }
             });
@@ -294,7 +294,7 @@ impl App {
                 for p in arch.iter().rev().take(6) {
                     ui.label(RichText::new(format!("   {}", p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())).small().color(pal.weak));
                 }
-                if ui.small_button("📂 Open the archive folder").clicked() {
+                if crate::heraldry::small_button(ui, "📂 Open the archive folder").clicked() {
                     let _ = open::that(archive_dir(&log));
                 }
             }

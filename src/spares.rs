@@ -156,7 +156,7 @@ impl App {
             }
         }
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("♻ Spare quest items").strong().size(16.0).color(pal.teal));
+            crate::heraldry::label(ui, RichText::new("♻ Spare quest items").strong().size(16.0).color(pal.teal));
             ui.label(RichText::new("quest items from this app's built-in quests that you hold more of than you still need").color(pal.weak));
         });
         ui.label(
@@ -214,7 +214,7 @@ impl App {
                     let uses = s.uses.iter().map(|(q, n)| format!("{q} ×{n}")).collect::<Vec<_>>().join(", ");
                     ui.label(RichText::new(format!("(for {uses})")).small().color(pal.weak));
                     if Self::tradeskill_item(&s.item) {
-                        ui.label(RichText::new("⚒ also a tradeskill material").small().color(pal.amber));
+                        crate::heraldry::label(ui, RichText::new("⚒ also a tradeskill material").small().color(pal.amber));
                     }
                 });
                 copy_list(ui, s);
@@ -272,10 +272,10 @@ impl App {
                 }
                 match &self.spares_ui.result {
                     Some(Ok(m)) => {
-                        ui.label(RichText::new(format!("✔ {m}")).color(pal.good));
+                        crate::heraldry::label(ui, RichText::new(format!("✔ {m}")).color(pal.good));
                     }
                     Some(Err(e)) => {
-                        ui.label(RichText::new(format!("⚠ {e}")).color(pal.warn));
+                        crate::heraldry::label(ui, RichText::new(format!("⚠ {e}")).color(pal.warn));
                     }
                     None => {}
                 }

@@ -84,10 +84,10 @@ impl App {
                     ui.close_menu();
                 }
                 if self.settings.my_spots.contains_key(&sources::key(name)) {
-                    ui.label(RichText::new("👤 using the spot you saved").small().color(pal.good));
+                    crate::heraldry::label(ui, RichText::new("👤 using the spot you saved").small().color(pal.good));
                 }
                 if let Some(z) = self.qdata.spawn_of(name, None).and_then(|s| s.zone.clone()) {
-                    if ui.button(format!("🗺  Map of {z}")).clicked() {
+                    if crate::heraldry::button(ui, format!("🗺  Map of {z}")).clicked() {
                         *self.ent_jump.borrow_mut() = Some(home::Jump::Zone(z));
                         ui.close_menu();
                     }
@@ -98,7 +98,7 @@ impl App {
         let qs = self.quests_mentioning(name, kind);
         if kind == Ent::Quest {
             if let Some(qi) = self.quest_index(name) {
-                if ui.button(RichText::new("📜  Open this quest here").strong()).clicked() {
+                if crate::heraldry::button(ui, RichText::new("📜  Open this quest here").strong()).clicked() {
                     self.jump_q.set(Some(qi));
                     ui.close_menu();
                 }
@@ -193,6 +193,7 @@ impl App {
                     self.item_icon(ui, name, 36.0);
                     ui.label(RichText::new(name).strong().size(15.0).color(pal.item));
                 });
+                self.item_card(ui, name);
                 let have = self.holding(name);
                 ui.label(if have > 0 { RichText::new(format!("✔ You have {have}")).color(pal.good) } else { RichText::new("You don't have it (as of your last inventory scan)").color(pal.weak) });
                 // where it comes from
@@ -212,7 +213,7 @@ impl App {
                 if shown == 0 {
                     if let Some(Some(d)) = self.qdata.takp_drops.get(name) {
                         for (zone, mobs) in d.iter().take(3) {
-                            ui.label(RichText::new(format!("⚔  Drops from {} in {zone} (TAKP, classic)", mobs.iter().take(3).cloned().collect::<Vec<_>>().join(", "))).color(pal.teal));
+                            crate::heraldry::label(ui, RichText::new(format!("⚔  Drops from {} in {zone} (TAKP, classic)", mobs.iter().take(3).cloned().collect::<Vec<_>>().join(", "))).color(pal.teal));
                         }
                     }
                 }
@@ -221,7 +222,7 @@ impl App {
                 }
             }
             Ent::Npc => {
-                ui.label(RichText::new(format!("👤 {name}")).strong().size(15.0));
+                crate::heraldry::label(ui, RichText::new(format!("👤 {name}")).strong().size(15.0));
                 if let Some(sp) = self.qdata.spawn_of(name, None) {
                     if let Some(z) = &sp.zone {
                         ui.label(RichText::new(format!("Found in {z}")).color(pal.teal));
@@ -236,7 +237,7 @@ impl App {
                 }
             }
             Ent::Zone => {
-                ui.label(RichText::new(format!("🗺 {name}")).strong().size(15.0).color(pal.teal));
+                crate::heraldry::label(ui, RichText::new(format!("🗺 {name}")).strong().size(15.0).color(pal.teal));
                 if let Some(zi) = self.qdata.zones.iter().find(|(z, _)| game::same_zone(z, name)).map(|x| x.1) {
                     if let (Some(a), Some(b)) = (zi.min, zi.max) {
                         let mine = self.chr.level.map(|l| if l + 5 < a { "  - too high for you yet" } else if l > b + 8 { "  - easy for you now" } else { "  - about right for you" }).unwrap_or("");
@@ -244,7 +245,7 @@ impl App {
                     }
                 }
                 if self.current_zone.as_deref().map(|c| game::same_zone(c, name)).unwrap_or(false) {
-                    ui.label(RichText::new("📍 You are here").strong().color(pal.reward));
+                    crate::heraldry::label(ui, RichText::new("📍 You are here").strong().color(pal.reward));
                 }
             }
             Ent::Quest => {
@@ -266,6 +267,61 @@ impl App {
                 ui.label(RichText::new(format!("   {} - {why}", self.qdata.quests[*qi].name)).small().color(pal.weak));
             }
         }
+    }
+}
+
+impl App {
+    /// The item's window from its EQL wiki page, styled like the game's. Looked up the first time it's shown.
+    pub(crate) fn item_card(&self, ui: &mut egui::Ui, name: &str) {
+        let pal = self.pal;
+        let base = lookups::item_base(name);
+        let key = base.to_lowercase();
+        let Some(card) = self.lookups.cards.get(&key) else {
+            if self.settings.offline {
+                return;
+            }
+            self.card_want.borrow_mut().push(base);
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(300));
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(RichText::new("Getting the item's stats from the EQL wiki...").small().color(pal.weak));
+            });
+            return;
+        };
+        // the wiki gets corrected now and then: look again after a month
+        if history::now_secs() - card.t > 30 * 86400 && !self.settings.offline {
+            self.card_want.borrow_mut().push(base.clone());
+        }
+        if !card.found || card.lines.is_empty() {
+            ui.label(RichText::new("No item stats on the EQL wiki").small().color(pal.weak));
+            return;
+        }
+        egui::Frame::none()
+            .fill(Color32::from_rgb(12, 12, 16))
+            .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(92, 86, 74)))
+            .rounding(4.0)
+            .inner_margin(egui::Margin::symmetric(10.0, 8.0))
+            .show(ui, |ui| {
+                ui.set_max_width(340.0);
+                ui.spacing_mut().item_spacing.y = 2.0;
+                for (i, l) in card.lines.iter().enumerate() {
+                    let low = l.to_lowercase();
+                    let col = if low.starts_with("effect:") || low.starts_with("focus") || low.starts_with("worn") {
+                        Color32::from_rgb(120, 200, 235)
+                    } else if i == 0 && !l.contains(':') {
+                        Color32::from_rgb(230, 200, 120)
+                    } else if low.starts_with("class:") || low.starts_with("race:") || low.starts_with("value:") || low.starts_with("size:") {
+                        Color32::from_rgb(175, 175, 165)
+                    } else {
+                        Color32::from_rgb(235, 235, 225)
+                    };
+                    ui.label(RichText::new(l).size(13.0).color(col));
+                }
+            });
+        if !base.eq_ignore_ascii_case(name.trim()) {
+            ui.label(RichText::new("Stats of the base item - upgraded tiers are higher").small().color(pal.weak));
+        }
+        ui.label(RichText::new("From the EQL wiki").small().color(pal.weak));
     }
 }
 

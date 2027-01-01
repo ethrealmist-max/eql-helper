@@ -236,7 +236,7 @@ impl App {
                         ui.horizontal_wrapped(|ui| {
                             match zone {
                                 Some(z) => {
-                                    ui.label(RichText::new(format!("📍 {z}")).strong().color(pal.reward));
+                                    crate::heraldry::label(ui, RichText::new(format!("📍 {z}")).strong().color(pal.reward));
                                     if let Some(d) = diff {
                                         ui.label(RichText::new(format!("d{d}")).small().color(pal.orange));
                                     }
@@ -245,22 +245,22 @@ impl App {
                                     }
                                 }
                                 None => {
-                                    ui.label(RichText::new("📍 zone unknown - /who").color(pal.weak));
+                                    crate::heraldry::label(ui, RichText::new("📍 zone unknown - /who").color(pal.weak));
                                 }
                             }
                             if let Some(x) = &xp {
                                 ui.label(RichText::new(x).color(pal.violet));
                             }
-                            ui.label(RichText::new(format!("🎒 {n} here")).color(if *n > 0 { pal.item } else { pal.weak })).on_hover_text("Quest items in your bags that are used in this zone");
+                            crate::heraldry::label(ui, RichText::new(format!("🎒 {n} here")).color(if *n > 0 { pal.item } else { pal.weak })).on_hover_text("Quest items in your bags that are used in this zone");
                             if *fetch > 0 {
                                 ui.label(RichText::new(format!("🏦 {fetch} to take out")).color(Color32::from_rgb(255, 180, 80))).icon_tip("🏦");
                             }
                             if *risky > 0 {
-                                ui.label(RichText::new(format!("⚠ {risky} sold by filter")).strong().color(Color32::from_rgb(255, 110, 110)));
+                                crate::heraldry::label(ui, RichText::new(format!("⚠ {risky} sold by filter")).strong().color(Color32::from_rgb(255, 110, 110)));
                             } else if !attn.is_empty() {
-                                ui.label(RichText::new(format!("⚠ {} need attention", attn.len())).strong().color(Color32::from_rgb(255, 120, 90)));
+                                crate::heraldry::label(ui, RichText::new(format!("⚠ {} need attention", attn.len())).strong().color(Color32::from_rgb(255, 120, 90)));
                             } else if *conflicts > 0 {
-                                ui.label(RichText::new(format!("⚠ {conflicts}")).color(pal.amber));
+                                crate::heraldry::label(ui, RichText::new(format!("⚠ {conflicts}")).color(pal.amber));
                             } else {
                                 ui.label(RichText::new("✔").color(pal.good));
                             }
@@ -297,7 +297,7 @@ impl App {
                         .inner_margin(egui::Margin::symmetric(10.0, 6.0))
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
-                            ui.label(RichText::new(format!("📍 {title} - what to do here")).strong().size(13.5 * ts).color(Color32::from_rgb(130, 230, 215)));
+                            crate::heraldry::label(ui, RichText::new(format!("📍 {title} - what to do here")).strong().size(13.5 * ts).color(Color32::from_rgb(130, 230, 215)));
                             for (l, c) in lines {
                                 ui.label(RichText::new(l).small().color(*c));
                             }
@@ -404,12 +404,12 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("Show on it:").strong());
             changed |= ui.checkbox(&mut self.settings.ov_steps, "👉 my current quest steps").changed();
-            changed |= ui.checkbox(&mut self.settings.ov_here, "🎯 what to get in this zone").changed();
+            changed |= crate::heraldry::checkbox(ui, &mut self.settings.ov_here, "🎯 what to get in this zone").changed();
             changed |= ui.checkbox(&mut self.settings.ov_xp, "experience / hour").changed();
             changed |= ui.checkbox(&mut self.settings.ov_dps, "damage meter").on_hover_text("Who's doing how much in the fight you're in (and for 20 s after it ends)").changed();
-            changed |= ui.checkbox(&mut self.settings.hud_mobinfo, "🔎 what the mob you're fighting is good for").on_hover_text("Quest items it has dropped for you that you still need, quest steps that want it, and its respawn if it's a named").changed();
-            changed |= ui.checkbox(&mut self.settings.ov_timers, "⏳ timers").changed();
-            changed |= ui.checkbox(&mut self.settings.ov_ts, "⚒ next tradeskill combine").changed();
+            changed |= crate::heraldry::checkbox(ui, &mut self.settings.hud_mobinfo, "🔎 what the mob you're fighting is good for").on_hover_text("Quest items it has dropped for you that you still need, quest steps that want it, and its respawn if it's a named").changed();
+            changed |= crate::heraldry::checkbox(ui, &mut self.settings.ov_timers, "⏳ timers").changed();
+            changed |= crate::heraldry::checkbox(ui, &mut self.settings.ov_ts, "⚒ next tradeskill combine").changed();
         });
         changed |= ui.checkbox(&mut self.settings.briefing, "Zone briefing when you zone in (what to kill, buy, hand in - with waypoints)").changed();
         if self.settings.briefing {

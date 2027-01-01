@@ -327,7 +327,7 @@ impl App {
                 ui.set_width(270.0);
                 ui.label(RichText::new("Pick quests for this trip").strong());
                 ui.horizontal(|ui| {
-                    if ui.small_button("★ tracked").on_hover_text("Use your starred quests").clicked() {
+                    if crate::heraldry::small_button(ui, "★ tracked").on_hover_text("Use your starred quests").clicked() {
                         self.settings.trip = self.settings.tracked.clone();
                         changed = true;
                     }
@@ -379,14 +379,14 @@ impl App {
             ui.vertical(|ui| {
                 let (bank, zones) = self.trip_plan();
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("🚩 Trip plan").strong().size(17.0));
+                    crate::heraldry::label(ui, RichText::new("🚩 Trip plan").strong().size(17.0));
                     let n: usize = bank.len() + zones.iter().map(|z| z.lines.len()).sum::<usize>();
                     ui.label(RichText::new(format!("{n} errands in {} zone(s)", zones.len())).color(pal.weak));
                     if crate::heraldry::Icon::Copy.button(ui, "Copy for Discord").clicked() {
                         ui.ctx().copy_text(self.trip_text(true));
                         self.status = "Trip plan copied - paste it in Discord.".into();
                     }
-                    if ui.button("💾 Save & open (print)").on_hover_text("Saves eql_trip_plan.txt next to the program and opens it").clicked() {
+                    if crate::heraldry::button(ui, "💾 Save & open (print)").on_hover_text("Saves eql_trip_plan.txt next to the program and opens it").clicked() {
                         let p = app_dir().join("eql_trip_plan.txt");
                         if std::fs::write(&p, self.trip_text(false)).is_ok() {
                             let _ = open::that(&p);
@@ -457,7 +457,7 @@ impl App {
                                         "takp" => pal.amber,
                                         _ => pal.warn,
                                     };
-                                    if ui.small_button(RichText::new(format!("📍 {w}")).color(wc)).on_hover_text("Click to copy").clicked() {
+                                    if crate::heraldry::small_button(ui, RichText::new(format!("📍 {w}")).color(wc)).on_hover_text("Click to copy").clicked() {
                                         copied = Some(w.clone());
                                     }
                                 }

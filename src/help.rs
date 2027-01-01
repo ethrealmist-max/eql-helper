@@ -256,7 +256,7 @@ impl App {
         };
         let pal = self.pal;
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(format!("💡 {t}")).small().color(pal.weak));
+            crate::heraldry::label(ui, RichText::new(format!("💡 {t}")).small().color(pal.weak));
             if ui.add(egui::Button::new(RichText::new("❓ more").small().color(pal.accent)).frame(false)).on_hover_text("Help for this screen, and what everything means (also the ❓ button at the top)").clicked() {
                 // everything listed, this screen's entry highlighted; the search box starts empty
                 self.help_topic.clear();

@@ -494,7 +494,7 @@ impl App {
         let mut save = false;
         egui::ScrollArea::vertical().id_salt("lockouts").auto_shrink([false, false]).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(format!("⏳ Weekly raid reset in {}", dur(next - now))).strong().size(18.0).color(pal.reward));
+                crate::heraldry::label(ui, RichText::new(format!("⏳ Weekly raid reset in {}", dur(next - now))).strong().size(18.0).color(pal.reward));
                 ui.label(RichText::new("(Tuesdays 8 AM Pacific)").color(pal.weak));
             });
             ui.horizontal_wrapped(|ui| {
@@ -509,7 +509,7 @@ impl App {
                 }
                 save |= ui.checkbox(&mut self.settings.bonus_alerts, "tell me when bonus loot is ready").changed();
             });
-            if ui.button("📜 Read this week from my log").on_hover_text("Finds raid kills, instances and lockout messages from the last 8 days in your log files").clicked() {
+            if crate::heraldry::button(ui, "📜 Read this week from my log").on_hover_text("Finds raid kills, instances and lockout messages from the last 8 days in your log files").clicked() {
                 let n = self.backfill_lockouts();
                 self.status = format!("Read {n} lockout-related line(s) from your logs.");
             }
@@ -531,7 +531,7 @@ impl App {
                     ui.label(RichText::new(format!("{} · {}{}", k.group, format!("difficulty {}", diff_label(kill_diff(k))), k.mode.as_ref().map(|m| format!(" · {m}")).unwrap_or_default())).small().color(pal.weak));
                     ui.label(RichText::new(format!("killed {}", ago(k.at))).small().color(pal.weak));
                     if br <= now {
-                        ui.label(RichText::new("✔ bonus loot ready").small().strong().color(pal.good));
+                        crate::heraldry::label(ui, RichText::new("✔ bonus loot ready").small().strong().color(pal.good));
                     } else {
                         ui.label(RichText::new(format!("bonus loot in {}", dur(br - now))).small().color(pal.amber));
                     }
@@ -551,7 +551,7 @@ impl App {
 
             // ---- every raid: what's left this week, per difficulty
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("🗡 Raids this week").strong().color(pal.teal));
+                crate::heraldry::label(ui, RichText::new("🗡 Raids this week").strong().color(pal.teal));
                 ui.add_space(10.0);
                 ui.label(RichText::new("Difficulty:").small());
                 let mut pick = self.settings.lo_diff;
@@ -648,7 +648,7 @@ impl App {
             ui.add_space(8.0);
 
             // ---- personal instances
-            ui.label(RichText::new("🏠 Personal instances (last 24 hours)").strong().color(pal.teal));
+            crate::heraldry::label(ui, RichText::new("🏠 Personal instances (last 24 hours)").strong().color(pal.teal));
             let recent: Vec<Instance> = self.lockouts.instances.iter().filter(|i| now - i.at < 86400).cloned().collect();
             if recent.is_empty() {
                 ui.label(RichText::new("None created in the last day.").color(pal.weak));

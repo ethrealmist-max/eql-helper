@@ -27,7 +27,7 @@ impl App {
         let td = c.days.get(&today).cloned().unwrap_or_default();
         egui::ScrollArea::vertical().id_salt("potential").auto_shrink([false, false]).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("✨ Motes & Fragments of Potential").size(20.0).strong().color(pal.violet));
+                crate::heraldry::label(ui, RichText::new("✨ Motes & Fragments of Potential").size(20.0).strong().color(pal.violet));
                 if self.char_loading {
                     ui.spinner();
                 }
@@ -93,7 +93,7 @@ impl App {
                     );
                 });
                 if vt >= 3 {
-                    ui.label(RichText::new("⚠ You're at the cap of 3 - use one before your next raid or the next one is wasted.").small().color(pal.amber));
+                    crate::heraldry::label(ui, RichText::new("⚠ You're at the cap of 3 - use one before your next raid or the next one is wasted.").small().color(pal.amber));
                 }
             });
             ui.add_space(6.0);

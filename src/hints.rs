@@ -246,7 +246,7 @@ impl App {
         for (what, h) in show {
             ui.horizontal_wrapped(|ui| {
                 ui.add_space(30.0);
-                ui.label(RichText::new("📚 wiki:").small().strong().color(pal.teal)).on_hover_text(format!("Not in the app's quest data - looked up on the EQL wiki page for {what}"));
+                crate::heraldry::label(ui, RichText::new("📚 wiki:").small().strong().color(pal.teal)).on_hover_text(format!("Not in the app's quest data - looked up on the EQL wiki page for {what}"));
                 let weak = pal.weak;
                 self.linked_text(ui, &h.lines.join(" · "), |s| RichText::new(s).small().color(weak), pal.teal);
             });

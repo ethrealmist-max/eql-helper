@@ -1308,7 +1308,7 @@ impl App {
                 self.ent(ui, &f.enemy, sources::Ent::Npc, RichText::new(&f.enemy).size(19.0).strong().color(pal.orange));
             }
             if !multi && is_named(&f.enemy) {
-                ui.label(RichText::new("★ named").small().color(pal.reward));
+                crate::heraldry::label(ui, RichText::new("★ named").small().color(pal.reward));
             }
             if !f.zone.is_empty() {
                 self.ent(ui, &f.zone, sources::Ent::Zone, RichText::new(&f.zone).color(pal.teal));
@@ -1328,11 +1328,11 @@ impl App {
             ui.label(RichText::new(txt).strong().color(col));
             ui.label(RichText::new(ago(f.end)).small().color(pal.weak));
             let me = if self.chr.name.is_empty() { self.settings.character.clone() } else { self.chr.name.clone() };
-            if ui.small_button("📋 /gsay").on_hover_text("Copy a one-line summary to paste in game (group chat)").clicked() {
+            if crate::heraldry::small_button(ui, "📋 /gsay").on_hover_text("Copy a one-line summary to paste in game (group chat)").clicked() {
                 ui.ctx().copy_text(share_text(f, &me, false, &self.combat.pet_owners));
                 self.status = "Fight summary copied - paste it in game.".into();
             }
-            if ui.small_button("📋 Discord").on_hover_text("Copy a short table for Discord").clicked() {
+            if crate::heraldry::small_button(ui, "📋 Discord").on_hover_text("Copy a short table for Discord").clicked() {
                 ui.ctx().copy_text(share_text(f, &me, true, &self.combat.pet_owners));
                 self.status = "Fight summary copied for Discord.".into();
             }
@@ -1364,7 +1364,7 @@ impl App {
         ui.add_space(4.0);
         fight_graph(ui, pal, f, salt);
         ui.add_space(4.0);
-        ui.label(RichText::new("⚔ Damage done").strong().color(pal.reward));
+        crate::heraldry::label(ui, RichText::new("⚔ Damage done").strong().color(pal.reward));
         if f.dealt.is_empty() {
             ui.label(RichText::new("none").small().color(pal.weak));
         } else {
@@ -1444,7 +1444,7 @@ impl App {
             ui.ctx().request_repaint_after(Duration::from_millis(900));
         }
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("⚔ Damage meter").size(20.0).strong().color(pal.reward));
+            crate::heraldry::label(ui, RichText::new("⚔ Damage meter").size(20.0).strong().color(pal.reward));
             ui.label(RichText::new("live from your log · every fight is saved in Fight history").small().color(pal.weak));
             ui.label(RichText::new("· a fight ends when everything in it is dead, or after").small().color(pal.weak));
             let mut g = self.settings.combat_gap;
@@ -1534,7 +1534,7 @@ impl App {
     /// The Fight history tab.
     pub(crate) fn ui_fights(&mut self, ui: &mut egui::Ui, pal: Palette) {
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("📜 Fight history").size(20.0).strong().color(pal.reward));
+            crate::heraldry::label(ui, RichText::new("📜 Fight history").size(20.0).strong().color(pal.reward));
             ui.label(RichText::new(format!("{} fights saved", self.combat.history.len())).small().color(pal.weak));
             ui.add(egui::TextEdit::singleline(&mut self.combat_ui.search).hint_text("search mob or zone...").desired_width(180.0));
             ui.checkbox(&mut self.combat_ui.kills_only, "kills only");
@@ -1666,10 +1666,10 @@ impl App {
         let total_kills: u32 = all.iter().map(|k| k.kills).sum();
         let deaths: u32 = all.iter().map(|k| k.deaths).sum();
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("💀 Kill tracker").size(20.0).strong().color(pal.reward));
+            crate::heraldry::label(ui, RichText::new("💀 Kill tracker").size(20.0).strong().color(pal.reward));
             ui.label(RichText::new(format!("{total_kills} kills of {} different mobs · {deaths} deaths", all.len())).small().color(pal.weak));
             ui.add(egui::TextEdit::singleline(&mut self.combat_ui.search).hint_text("search mob or zone...").desired_width(180.0));
-            ui.checkbox(&mut self.combat_ui.named_only, "★ named only");
+            crate::heraldry::checkbox(ui, &mut self.combat_ui.named_only, "★ named only");
         });
         ui.separator();
         let needle = self.combat_ui.search.trim().to_lowercase();
@@ -1696,7 +1696,7 @@ impl App {
                             self.ent(ui, &k.name, sources::Ent::Npc, RichText::new(&k.name).strong().color(if is_named(&k.name) { pal.reward } else { pal.orange }));
                             ui.label(RichText::new(format!("{} kill{}", k.kills, if k.kills == 1 { "" } else { "s" })).strong());
                             if k.deaths > 0 {
-                                ui.label(RichText::new(format!("💀 killed you {}×", k.deaths)).small().color(pal.warn));
+                                crate::heraldry::label(ui, RichText::new(format!("💀 killed you {}×", k.deaths)).small().color(pal.warn));
                             }
                             ui.label(RichText::new(format!("last {}", ago(k.last))).small().color(pal.weak));
                             if ui.small_button("fights").on_hover_text("Show these fights in Fight history").clicked() {
@@ -1808,7 +1808,7 @@ pub fn fight_graph(ui: &mut egui::Ui, pal: &Palette, f: &Fight, salt: &str) {
     let show: [bool; 3] = [true, sm.iter().any(|x| x[1] > 0.0), sm.iter().any(|x| x[2] > 0.0)];
 
     ui.horizontal(|ui| {
-        ui.label(RichText::new("📈 Over the fight").strong());
+        crate::heraldry::label(ui, RichText::new("📈 Over the fight").strong());
         for k in 0..3 {
             if show[k] {
                 // a colour swatch (the font has no line glyph)

@@ -891,7 +891,7 @@ impl App {
             self.swap_note(ui, &pal);
             // ---------------- who you are
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(format!("👤 {}", if c.name.is_empty() { "Character".into() } else { c.name.clone() })).size(22.0).strong().color(pal.reward));
+                crate::heraldry::label(ui, RichText::new(format!("👤 {}", if c.name.is_empty() { "Character".into() } else { c.name.clone() })).size(22.0).strong().color(pal.reward));
                 match c.level {
                     Some(l) => {
                         ui.label(RichText::new(format!("Level {l}")).size(18.0).strong());
@@ -1012,27 +1012,27 @@ impl App {
                     ui.label(RichText::new("Today").strong());
                     ui.label(RichText::new("In this log").strong());
                     ui.end_row();
-                    ui.label("⏱ Played");
+                    crate::heraldry::label(ui, "⏱ Played");
                     ui.label(lockouts::dur(today.played));
                     ui.label(lockouts::dur(c.played));
                     ui.end_row();
-                    ui.label("⚔ Kills");
+                    crate::heraldry::label(ui, "⚔ Kills");
                     ui.label(today.kills.to_string());
                     ui.label(c.kills.to_string());
                     ui.end_row();
-                    ui.label("⭐ Levels");
+                    crate::heraldry::label(ui, "⭐ Levels");
                     ui.label(today.levels.to_string());
                     ui.label(c.level_ups.len().to_string());
                     ui.end_row();
-                    ui.label("💰 Coin (loot + auto-sell)");
+                    crate::heraldry::label(ui, "💰 Coin (loot + auto-sell)");
                     ui.label(coin_txt(today.coin));
                     ui.label(coin_txt(c.coin));
                     ui.end_row();
-                    ui.label("💀 Deaths");
+                    crate::heraldry::label(ui, "💀 Deaths");
                     ui.label("");
                     ui.label(c.deaths.to_string());
                     ui.end_row();
-                    ui.label("🗺 Zones visited");
+                    crate::heraldry::label(ui, "🗺 Zones visited");
                     ui.label("");
                     ui.label(c.zones.len().to_string());
                     ui.end_row();

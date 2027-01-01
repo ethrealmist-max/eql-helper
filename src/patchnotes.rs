@@ -562,7 +562,7 @@ impl App {
 
     pub(crate) fn ui_patch_notes(&mut self, ui: &mut egui::Ui, pal: Palette) {
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("📰 EverQuest Legends patch notes").strong().size(16.0).color(pal.accent));
+            crate::heraldry::label(ui, RichText::new("📰 EverQuest Legends patch notes").strong().size(16.0).color(pal.accent));
             let n = self.patch.notes.len();
             let unread = self.patch.unread();
             ui.label(RichText::new(format!("{n} patches logged{}", if unread > 0 { format!(" · {unread} new") } else { String::new() })).color(pal.weak));
@@ -591,7 +591,7 @@ impl App {
                 self.settings.patch_wiki_only = wo;
                 self.save_settings();
             }
-            if self.patch.unread() > 0 && ui.button("✔ Mark all read").clicked() {
+            if self.patch.unread() > 0 && crate::heraldry::button(ui, "✔ Mark all read").clicked() {
                 for n in &mut self.patch.notes {
                     n.read = true;
                 }

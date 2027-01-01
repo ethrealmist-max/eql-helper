@@ -162,7 +162,7 @@ impl App {
     pub(crate) fn ui_spawns(&mut self, ui: &mut egui::Ui, pal: Palette) {
         let now = history::now_secs();
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("⏱ Named spawn timers").size(20.0).strong().color(pal.amber));
+            crate::heraldry::label(ui, RichText::new("⏱ Named spawn timers").size(20.0).strong().color(pal.amber));
             ui.label(RichText::new("from the named mobs you've killed").small().color(pal.weak));
         });
         ui.label(

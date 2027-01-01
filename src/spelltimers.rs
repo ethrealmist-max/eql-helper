@@ -502,7 +502,7 @@ impl App {
     pub(crate) fn ui_spell_settings(&mut self, ui: &mut egui::Ui, pal: Palette) -> bool {
         let mut changed = false;
         ui.horizontal_wrapped(|ui| {
-            changed |= ui.checkbox(&mut self.settings.spell_timers, RichText::new("✨ Spell timers on the overlay").strong()).changed();
+            changed |= crate::heraldry::checkbox(ui, &mut self.settings.spell_timers, RichText::new("✨ Spell timers on the overlay").strong()).changed();
             ui.label(RichText::new("from \"You begin casting...\" and the landing / wear-off messages in your log").small().color(pal.weak));
         });
         if !self.settings.spell_timers {
@@ -539,7 +539,7 @@ impl App {
                 match lookup(n) {
                     Some((k, s)) => {
                         let d = self.spell_dur(k, s).0;
-                        ui.label(RichText::new(format!("✔ {}s", d.round())).small().color(pal.good));
+                        crate::heraldry::label(ui, RichText::new(format!("✔ {}s", d.round())).small().color(pal.good));
                     }
                     None => {
                         ui.label(RichText::new("not a spell name I know").small().color(pal.amber));

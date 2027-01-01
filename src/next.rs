@@ -118,7 +118,7 @@ impl App {
                 if let Some((t, ok)) = &s.level_note {
                     ui.label(RichText::new(t).small().color(if *ok { pal.weak } else { pal.warn }));
                 }
-                if ui.small_button("🗺 map").clicked() {
+                if crate::heraldry::small_button(ui, "🗺 map").clicked() {
                     *go = Some(home::Jump::Zone(s.zone.clone()));
                 }
             });

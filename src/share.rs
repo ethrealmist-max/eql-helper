@@ -63,11 +63,11 @@ impl App {
                     ui.ctx().copy_text(share::make_code(&cur, false));
                     self.share_ui.msg = "Settings code copied - paste it anywhere.".into();
                 }
-                if ui.button("🔔 Copy just alerts, sounds & timers").clicked() {
+                if crate::heraldry::button(ui, "🔔 Copy just alerts, sounds & timers").clicked() {
                     ui.ctx().copy_text(share::make_code(&cur, true));
                     self.share_ui.msg = "Alerts code copied.".into();
                 }
-                if ui.button("💾 Save to a file").on_hover_text("Saves a .txt next to the program with the code in it").clicked() {
+                if crate::heraldry::button(ui, "💾 Save to a file").on_hover_text("Saves a .txt next to the program with the code in it").clicked() {
                     let p = app_dir().join(format!("EQL Helper settings {}.txt", wiki_watch::iso(history::now_secs()).get(..10).unwrap_or("")));
                     let text = format!("EQL Helper settings - paste this whole line into Settings > Display > Share settings:\n{}\n", share::make_code(&cur, false));
                     match std::fs::write(&p, text) {

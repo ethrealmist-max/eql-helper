@@ -434,7 +434,7 @@ impl App {
             self.settings.opt_weights = default_weights();
         }
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("⚖ Gear optimizer").size(20.0).strong().color(pal.reward));
+            crate::heraldry::label(ui, RichText::new("⚖ Gear optimizer").size(20.0).strong().color(pal.reward));
             if classes.is_empty() {
                 ui.label(RichText::new("type /who in game so the app knows your classes").small().color(pal.weak));
             } else {
@@ -564,7 +564,7 @@ impl App {
                             ui.label(RichText::new(&items[i].0.place).small().color(pal.teal));
                         }
                         Some(_) => {
-                            ui.label(RichText::new("✔ already the best").small().color(pal.good));
+                            crate::heraldry::label(ui, RichText::new("✔ already the best").small().color(pal.good));
                             ui.label("");
                         }
                         None => {

@@ -141,7 +141,7 @@ impl App {
         let items = self.attention_cached();
         let n = items.iter().filter(|a| a.level > 0).count();
         if items.is_empty() {
-            ui.label(RichText::new("✔ all good").color(self.pal.good)).on_hover_text("Nothing needs your attention");
+            crate::heraldry::label(ui, RichText::new("✔ all good").color(self.pal.good)).on_hover_text("Nothing needs your attention");
             return;
         }
         let urgent = items.iter().any(|a| a.level == 2);
@@ -185,7 +185,7 @@ impl App {
             .anchor(egui::Align2::RIGHT_TOP, [-12.0, 60.0])
             .show(ctx, |ui| {
                 if items.is_empty() {
-                    ui.label(RichText::new("✔ Nothing right now").color(pal.good));
+                    crate::heraldry::label(ui, RichText::new("✔ Nothing right now").color(pal.good));
                 }
                 if !hidden.is_empty() {
                     ui.horizontal(|ui| {
@@ -236,7 +236,7 @@ impl App {
                                 if ui.small_button("✖ Dismiss").on_hover_text("Hide it - it comes back only if it changes (e.g. a new item)").clicked() {
                                     hide = Some((a.clone(), 0));
                                 }
-                                if ui.small_button("⏰ Remind me in 24h").clicked() {
+                                if crate::heraldry::small_button(ui, "⏰ Remind me in 24h").clicked() {
                                     hide = Some((a.clone(), history::now_secs() + 86400));
                                 }
                             }

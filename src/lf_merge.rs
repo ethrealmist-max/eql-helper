@@ -190,7 +190,7 @@ impl App {
                 });
                 ui.separator();
                 egui::ScrollArea::vertical().max_height((ctx.screen_rect().height() - 330.0).max(250.0)).show(ui, |ui| {
-                    ui.label(RichText::new(format!("⚠ In your filter, set to sell or skip ({})", plan.fixes.len())).strong().color(pal.warn));
+                    crate::heraldry::label(ui, RichText::new(format!("⚠ In your filter, set to sell or skip ({})", plan.fixes.len())).strong().color(pal.warn));
                     if plan.fixes.is_empty() {
                         ui.label(RichText::new("None - nothing you need is set to sell or skip.").small().color(pal.weak));
                     }
@@ -238,7 +238,7 @@ impl App {
                 if let Some(r) = &plan.result {
                     match r {
                         Ok(msg) => {
-                            ui.label(RichText::new(format!("✔ {msg}")).strong().color(pal.good));
+                            crate::heraldry::label(ui, RichText::new(format!("✔ {msg}")).strong().color(pal.good));
                             ui.label(RichText::new("Now in game:").strong());
                             ui.label("1. Open Advanced Loot (/advloot) and click Edit Filters");
                             ui.label(format!("2. Click Merge/Replace and pick \"{}\"", lootfilter::MERGE_NAME));

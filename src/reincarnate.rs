@@ -906,7 +906,7 @@ impl App {
             let mut up = None;
             for (n, p) in self.settings.reinc.planned.iter().enumerate() {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("📌 {}.", n + 1)).strong().color(pal.amber));
+                    crate::heraldry::label(ui, RichText::new(format!("📌 {}.", n + 1)).strong().color(pal.amber));
                     ui.label(RichText::new(format!("{} / {} / {}", p.classes[0], p.classes[1], p.classes[2])).strong());
                     ui.label(RichText::new(format!("· {}", p.race)).color(pal.teal));
                     if n > 0 && ui.small_button("⬆").on_hover_text("Earlier").clicked() {
@@ -982,10 +982,10 @@ impl App {
                 } else {
                     let ck = check(&t, &rules);
                     if ck.viable() {
-                        ui.label(RichText::new("✔ heals and kills").small().color(pal.good));
+                        crate::heraldry::label(ui, RichText::new("✔ heals and kills").small().color(pal.good));
                     }
                     for n in &ck.notes {
-                        ui.label(RichText::new(format!("⚠ {n}")).small().color(if ck.viable() { pal.amber } else { pal.warn }));
+                        crate::heraldry::label(ui, RichText::new(format!("⚠ {n}")).small().color(if ck.viable() { pal.amber } else { pal.warn }));
                     }
                     // does it leave the rest pairable, and does it push anything past 3?
                     let mut with = self.settings.reinc.planned_runs();
@@ -994,12 +994,12 @@ impl App {
                     let after = plan(cc, rc, &with, &rules);
                     for p in after.problems.iter().filter(|p| !base.contains(p)) {
                         let p = p.strip_prefix(&format!("Planned run {}: ", with.len())).unwrap_or(p);
-                        ui.label(RichText::new(format!("⚠ {p}")).small().color(pal.warn));
+                        crate::heraldry::label(ui, RichText::new(format!("⚠ {p}")).small().color(pal.warn));
                     }
                     if let Some(st) = after.steps.get(with.len() - 1) {
                         ui.label(RichText::new(if st.penalty == 0 { "no XP penalty".to_string() } else { format!("+{}% XP", st.penalty as u32 * 10) }).small().color(pal.weak));
                     }
-                    if ui.button("📌 Add to plan").clicked() {
+                    if crate::heraldry::button(ui, "📌 Add to plan").clicked() {
                         self.settings.reinc.planned.push(Planned::new(t, pick.1, self.chr.last_line));
                         changed = true;
                     }
@@ -1037,7 +1037,7 @@ impl App {
         ui.add_space(8.0);
         crate::group_box(ui, pal, "🗺 Suggested path", pal.teal, |ui| {
             for p in &pl.problems {
-                ui.label(RichText::new(format!("⚠ {p}")).color(pal.warn));
+                crate::heraldry::label(ui, RichText::new(format!("⚠ {p}")).color(pal.warn));
             }
             if pl.steps.is_empty() {
                 ui.label(RichText::new("Nothing left to plan - every class and race you've unlocked is at rank 3.").color(pal.good));

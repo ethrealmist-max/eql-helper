@@ -895,6 +895,8 @@ struct App {
     ts_jump_to: std::cell::RefCell<Option<String>>,
     last_made: Option<String>,
     spot_save: std::cell::RefCell<Option<String>>,
+    /// items hovered over whose wiki item window isn't known yet
+    card_want: std::cell::RefCell<Vec<String>>,
     corr_edit: std::cell::RefCell<Option<corrections::Edit>>,
     overlay_h: f32,
     /// the mouse is over the overlay's grab bar: it takes clicks (else clicks go through)
@@ -1218,6 +1220,7 @@ impl App {
             ts_jump_to: std::cell::RefCell::new(None),
             last_made: None,
             spot_save: std::cell::RefCell::new(None),
+            card_want: std::cell::RefCell::new(Vec::new()),
             corr_edit: std::cell::RefCell::new(None),
             overlay_h: 0.0,
             overlay_grab: false,
@@ -2513,7 +2516,7 @@ impl App {
                 }
                 if let Some(z) = &self.current_zone {
                     ui.separator();
-                    ui.label(RichText::new(format!("📍 {z}")).strong().color(pal.reward));
+                    crate::heraldry::label(ui, RichText::new(format!("📍 {z}")).strong().color(pal.reward));
                     if let Some(d) = self.zone_diff {
                         ui.label(RichText::new(format!("difficulty {d}")).small().strong().color(pal.orange))
                             .on_hover_text("EQL zone difficulty (1-4). Same zone and same quest drops - just tougher.");
@@ -2880,7 +2883,7 @@ fn way_button(ui: &mut egui::Ui, pal: &Palette, way: &Option<(String, String, St
             } else {
                 (pal.warn, "Best guess from coordinates in the quest text - may be off. Click to copy.".to_string(), "  (guess)")
             };
-            if ui.small_button(RichText::new(format!("📍 {label}: {cmd}{suffix}")).color(col)).on_hover_text(tip).clicked() {
+            if crate::heraldry::small_button(ui, RichText::new(format!("📍 {label}: {cmd}{suffix}")).color(col)).on_hover_text(tip).clicked() {
                 *copied = Some(cmd);
             }
         }
@@ -2988,7 +2991,7 @@ impl App {
         ui.end_row();
         ui.label(RichText::new(set.title).small().strong().color(pal.item));
         if !have.is_empty() {
-            ui.label(RichText::new(format!("✔ have {}", have.join(" · "))).small().color(pal.good));
+            crate::heraldry::label(ui, RichText::new(format!("✔ have {}", have.join(" · "))).small().color(pal.good));
         }
         if !miss.is_empty() {
             ui.label(RichText::new(format!("○ still need {}", miss.join(", "))).small().color(pal.amber)).on_hover_text(set.hover);
@@ -3275,7 +3278,7 @@ impl App {
                 }
                 let rates = self.drops.for_item(&r.item);
                 if !rates.is_empty() {
-                    ui.label(RichText::new("📊 Your drops").strong().color(pal.orange));
+                    crate::heraldry::label(ui, RichText::new("📊 Your drops").strong().color(pal.orange));
                     for (mob, n, k) in rates.iter().take(5) {
                         ui.label(RichText::new(format!("{mob}: {}", dropstats::rate_text(*n, *k))).small());
                     }
@@ -3332,7 +3335,7 @@ impl App {
                             let (pi, pl) = icons::place(stored.as_deref());
                             ui.label(RichText::new(format!("-> {pi} {pl}")).color(pal.teal)).on_hover_text("Where it went: your bags, the Tradeskill Depot, the Dragon's Hoard...");
                             if *times == 1 {
-                                ui.label(RichText::new("🌟 NEW").small().strong().color(pal.good)).icon_tip("🌟");
+                                crate::heraldry::label(ui, RichText::new("🌟 NEW").small().strong().color(pal.good)).icon_tip("🌟");
                             } else {
                                 ui.label(RichText::new(format!("looted {times}x")).weak());
                             }
@@ -3596,7 +3599,7 @@ impl App {
             .default_open(false)
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    if ui.button(RichText::new("📋 Make a merge file to fix them").strong().color(pal.good)).on_hover_text("Writes LF_QuestItems_<server>.ini with these set to keep - MERGE it in game (Edit Filters)").clicked() {
+                    if crate::heraldry::button(ui, RichText::new("📋 Make a merge file to fix them").strong().color(pal.good)).on_hover_text("Writes LF_QuestItems_<server>.ini with these set to keep - MERGE it in game (Edit Filters)").clicked() {
                         self.lfm_request.set(true);
                     }
                     ui.label(RichText::new("or change them in the loot window (Edit Filters) one by one.").small().color(pal.weak));

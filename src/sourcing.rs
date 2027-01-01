@@ -156,7 +156,7 @@ pub fn quest_menu(ui: &mut egui::Ui, pal: &Palette, q: &quests::Quest, text: Ric
     let mut open_here = false;
     let body = |ui: &mut egui::Ui, open_here: &mut bool| {
         ui.label(RichText::new(&q.name).strong());
-        if ui.button(RichText::new("📜  Open in this app").strong()).clicked() {
+        if crate::heraldry::button(ui, RichText::new("📜  Open in this app").strong()).clicked() {
             *open_here = true;
             ui.close_menu();
         }
@@ -213,7 +213,7 @@ pub fn way_pick_ui(ui: &mut egui::Ui, pal: &Palette, pick: &WayPick, copied: &mu
             tip.push_str(&format!("\n  /way {a}"));
         }
     }
-    if ui.small_button(RichText::new(format!("📍 {}: {cmd}", pick.label)).color(col)).on_hover_text(tip).clicked() {
+    if crate::heraldry::small_button(ui, RichText::new(format!("📍 {}: {cmd}", pick.label)).color(col)).on_hover_text(tip).clicked() {
         *copied = Some(cmd);
     }
     sources::source_badges(ui, &pick.srcs, 12.0, src_icon);

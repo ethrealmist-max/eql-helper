@@ -1,3 +1,13 @@
+EQL Helper 2.2.0
+
+- Item hover cards: hover any item name to see its stats the way the game's item window shows
+  them (slot, damage and delay, stats, effects, focus, classes and races), read from the item's
+  EQL wiki page. The first hover fetches it, and after that it opens instantly. Upgraded tiers
+  show the base item's stats.
+- More of the app's buttons, labels and checkboxes use the new drawn icons in place of emoji:
+  Quests, the map, the trip planner, spell stacking, combat, achievements, Settings and the overlay.
+- A new screenshot on the GitHub page.
+
 EQL Helper 2.1.0
 
 - A new look throughout: hand-drawn icons replace the emoji on buttons, menus and right-click menus.

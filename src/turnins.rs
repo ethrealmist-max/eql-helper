@@ -126,7 +126,7 @@ impl App {
         group_box(ui, pal, "📜 Looks like you just made quest progress", pal.pink, |ui| {
             for s in self.turns.suggest.iter().rev() {
                 ui.horizontal_wrapped(|ui| {
-                    if ui.button("✔ Tick").clicked() {
+                    if crate::heraldry::button(ui, "✔ Tick").clicked() {
                         tick.push(s.step.clone());
                     }
                     if ui.small_button("✖").on_hover_text("Not this one").clicked() {

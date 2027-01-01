@@ -77,8 +77,8 @@ impl App {
         let other_name = self.qdata.quests.iter().find(|q| q.id == other).map(|q| q.name.clone()).unwrap_or_else(|| other.to_string());
         if !both {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(format!("🔗 This shares most of its steps with {other_name}.")).small().color(pal.teal));
-                if ui.small_button(format!("⭐ Track {other_name} too")).on_hover_text("Shows one combined order for both, and counts what you need for both").clicked() {
+                crate::heraldry::label(ui, RichText::new(format!("🔗 This shares most of its steps with {other_name}.")).small().color(pal.teal));
+                if crate::heraldry::small_button(ui, format!("⭐ Track {other_name} too")).on_hover_text("Shows one combined order for both, and counts what you need for both").clicked() {
                     if !self.settings.tracked.iter().any(|t| t == other) {
                         self.settings.tracked.push(other.to_string());
                     }

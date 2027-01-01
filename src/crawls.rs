@@ -301,7 +301,7 @@ impl App {
             if round > 0 {
                 ui.label(RichText::new(format!("This round: {} of 5 crawls counted", counted.len())).strong());
                 for c in &counted {
-                    ui.label(RichText::new(format!("✔ {} {} ({}) - {}", c.zone, c.tier, c.kind, ago(c.end))).small().color(pal.good));
+                    crate::heraldry::label(ui, RichText::new(format!("✔ {} {} ({}) - {}", c.zone, c.tier, c.kind, ago(c.end))).small().color(pal.good));
                 }
                 ui.label(RichText::new("A zone already counted this round doesn't count again - finish crawls in other eligible zones.").small().color(pal.weak));
             } else if self.chr.tokens_earned > 0 {
@@ -375,7 +375,7 @@ impl App {
                     (l, a) => format!(" (+{l} level{}, +{a} AA)", if l == 1 { "" } else { "s" }),
                 };
                 match (c.measured, c.guess) {
-                    (Some(m), _) => ui.label(RichText::new(format!("✔ {m:.0}%{extra}")).color(pal.good)).on_hover_text(format!("Worked out at your next level-up{}", c.guess.map(|g| format!(" (the guess was {g:.0}%)")).unwrap_or_default())),
+                    (Some(m), _) => crate::heraldry::label(ui, RichText::new(format!("✔ {m:.0}%{extra}")).color(pal.good)).on_hover_text(format!("Worked out at your next level-up{}", c.guess.map(|g| format!(" (the guess was {g:.0}%)")).unwrap_or_default())),
                     (None, Some(g)) => ui.label(RichText::new(format!("≈ {g:.0}%{extra}")).color(pal.reward)).on_hover_text("A guess - it's worked out properly at your next level-up on this loadout"),
                     _ => ui.label(RichText::new("-").small().color(pal.weak)),
                 };
@@ -399,7 +399,7 @@ impl App {
                         }
                     }
                     if c.part_starts.len() > 1 {
-                        ui.label(RichText::new(format!("🔗 {} parts", c.part_starts.len())).small().color(pal.violet));
+                        crate::heraldry::label(ui, RichText::new(format!("🔗 {} parts", c.part_starts.len())).small().color(pal.violet));
                         if ui.small_button("✖ Split").on_hover_text("Undo the join: show the parts as separate runs again").clicked() {
                             split = Some(c.part_starts.clone());
                         }

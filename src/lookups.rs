@@ -19,6 +19,15 @@ pub struct Fx {
     pub spell: String,
 }
 
+/// An item's window as the EQL wiki shows it (the same lines as the game's item window).
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct ItemCard {
+    pub lines: Vec<String>,
+    /// the wiki has a page for it
+    pub found: bool,
+    pub t: i64,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct ItemFx {
     pub fx: Vec<Fx>,
@@ -60,6 +69,9 @@ pub struct Lookups {
     pub hints: BTreeMap<String, Hint>,
     /// item name (lower case, without "(Exaltation)") -> its effects
     pub items: BTreeMap<String, ItemFx>,
+    /// item name (lower case, no tier) -> its item window from the wiki (hover cards)
+    #[serde(default)]
+    pub cards: BTreeMap<String, ItemCard>,
     /// spell base name (lower case) -> its messages
     pub spells: BTreeMap<String, SpellMsg>,
     /// when eql-info's spell data was last checked
@@ -72,6 +84,9 @@ pub struct Lookups {
     pub next: Option<Instant>,
     #[serde(skip)]
     pub rev: u64,
+    /// when the last lookup finished
+    #[serde(skip)]
+    pub last: Option<Instant>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -89,6 +104,8 @@ pub enum Job {
     Slots(Vec<String>),
     /// item effects from the EQL wiki, up to 40 item pages in one request
     ItemsFx(Vec<String>),
+    /// item windows for hover cards, up to 40 item pages in one request
+    Cards(Vec<String>),
 }
 
 pub enum Done {
@@ -99,6 +116,7 @@ pub enum Done {
     Stats(Vec<(String, optimizer::ItemStats)>),
     Slots(Vec<(String, Vec<(u8, String)>)>),
     ItemsFx(Vec<(String, ItemFx)>),
+    Cards(Vec<(String, ItemCard)>),
 }
 
 fn path() -> PathBuf {
@@ -130,7 +148,7 @@ impl Lookups {
             Job::Spell(n, _) => self.spells.contains_key(&n.to_lowercase()),
             Job::SpellData => false,
             Job::Hint(k, _) => self.hints.contains_key(k),
-            Job::Stats(_) | Job::Slots(_) | Job::ItemsFx(_) => false,
+            Job::Stats(_) | Job::Slots(_) | Job::ItemsFx(_) | Job::Cards(_) => false,
         };
         if !known && !self.queue.contains(&j) {
             self.queue.push_back(j);
@@ -161,11 +179,16 @@ fn wiki_wikitext(http: &dyn eql_quest_finder::Fetch, title: &str) -> Option<Stri
 
 /// Several pages in one request: asked name (lower case) -> wikitext. Follows redirects.
 fn wiki_pages(http: &dyn eql_quest_finder::Fetch, titles: &[String]) -> HashMap<String, String> {
+    wiki_pages_checked(http, titles).unwrap_or_default()
+}
+
+/// Like wiki_pages, but None when the wiki couldn't be reached (so nothing is remembered as missing).
+fn wiki_pages_checked(http: &dyn eql_quest_finder::Fetch, titles: &[String]) -> Option<HashMap<String, String>> {
     let mut out = HashMap::new();
     let joined: Vec<String> = titles.iter().map(|t| urlencoding(t)).collect();
     let url = format!("{WIKI_API}?action=query&prop=revisions&rvprop=content&rvslots=main&format=json&redirects=1&titles={}", joined.join("%7C"));
-    let Ok(t) = http.get(&url) else { return out };
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(&t) else { return out };
+    let t = http.get(&url).ok()?;
+    let v = serde_json::from_str::<serde_json::Value>(&t).ok()?;
     let q = &v["query"];
     // the title each asked name ended up as
     let mut to_asked: HashMap<String, String> = titles.iter().map(|t| (t.to_lowercase(), t.to_lowercase())).collect();
@@ -187,7 +210,7 @@ fn wiki_pages(http: &dyn eql_quest_finder::Fetch, titles: &[String]) -> HashMap<
             out.insert(asked, text.to_string());
         }
     }
-    out
+    Some(out)
 }
 
 fn urlencoding(s: &str) -> String {
@@ -215,6 +238,30 @@ fn effect_kind(paren: &str) -> &'static str {
 }
 
 /// Effects from a wiki item page's wikitext.
+/// An item page -> its item window: the statsblock's lines, plus the focus effect and the merchant value.
+pub fn parse_card(w: &str) -> ItemCard {
+    let mut lines: Vec<String> = Vec::new();
+    if let Some(sb) = hints::field(w, "statsblock") {
+        for l in sb.split("<br>").flat_map(|l| l.split("<br/>")).flat_map(|l| l.split("<br />")).flat_map(|l| l.lines()) {
+            // links can hold tags, so clean twice
+            let t = hints::plain(&hints::plain(l));
+            let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+            if !t.is_empty() {
+                lines.push(t);
+            }
+        }
+    }
+    if let Some(f) = hints::field(w, "focus_effect").map(|f| hints::plain(&hints::plain(f)).trim().to_string()).filter(|f| !f.is_empty()) {
+        if !lines.iter().any(|l| l.to_lowercase().contains(&f.to_lowercase())) {
+            lines.push(format!("Focus: {f}"));
+        }
+    }
+    if let Some(v) = hints::field(w, "merchant_value").map(|v| hints::plain(v).trim().to_string()).filter(|v| !v.is_empty()) {
+        lines.push(format!("Value: {v}"));
+    }
+    ItemCard { lines, found: true, t: 0 }
+}
+
 pub fn parse_wiki_item(w: &str) -> Vec<Fx> {
     let mut out: Vec<Fx> = Vec::new();
     let link = regex::Regex::new(r"\[\[([^\]|]+)(?:\|[^\]]*)?\]\]").unwrap();
@@ -390,6 +437,21 @@ fn run(job: Job) -> Done {
                     .collect(),
             )
         }
+        Job::Cards(names) => {
+            let Some(pages) = wiki_pages_checked(&http, &names) else { return Done::Cards(vec![]) };
+            Done::Cards(
+                names
+                    .into_iter()
+                    .map(|n| {
+                        let c = match pages.get(&n.to_lowercase()) {
+                            Some(w) => ItemCard { t: now, ..parse_card(w) },
+                            None => ItemCard { lines: vec![], found: false, t: now },
+                        };
+                        (n, c)
+                    })
+                    .collect(),
+            )
+        }
         Job::Slots(names) => {
             let pages = wiki_pages(&http, &names);
             // a spell with no page (or no slots) is remembered as empty, so it isn't asked for again
@@ -432,6 +494,23 @@ impl App {
             return;
         }
         let now = Instant::now();
+        // item cards someone is hovering over go first, without waiting for the idle check
+        let mut hover: Vec<String> = std::mem::take(&mut *self.card_want.borrow_mut());
+        hover.retain(|n| !self.lookups.cards.contains_key(&n.to_lowercase()));
+        hover.sort();
+        hover.dedup();
+        if !hover.is_empty() {
+            for c in hover.chunks(40) {
+                let j = Job::Cards(c.to_vec());
+                if !self.lookups.queue.contains(&j) {
+                    self.lookups.queue.push_front(j);
+                }
+            }
+            let soon = self.lookups.last.map(|t| now.duration_since(t) > Duration::from_millis(700)).unwrap_or(true);
+            if soon && !self.lookups.busy {
+                self.lookups.next = None;
+            }
+        }
         if self.lookups.next.map(|t| now < t).unwrap_or(false) || self.lookups.busy {
             return;
         }
@@ -492,6 +571,7 @@ impl App {
     pub(crate) fn on_lookup(&mut self, d: Box<Done>) {
         self.lookups.busy = false;
         self.lookups.next = Some(Instant::now() + Duration::from_millis(1500));
+        self.lookups.last = Some(Instant::now());
         match *d {
             Done::Item(n, fx) => {
                 self.lookups.items.insert(n.to_lowercase(), fx);
@@ -510,6 +590,11 @@ impl App {
             Done::ItemsFx(v) => {
                 for (n, fx) in v {
                     self.lookups.items.insert(item_base(&n).to_lowercase(), fx);
+                }
+            }
+            Done::Cards(v) => {
+                for (n, c) in v {
+                    self.lookups.cards.insert(n.to_lowercase(), c);
                 }
             }
             Done::Hint(k, h) => {
@@ -556,6 +641,24 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn cards_survive_saving() {
+        let j = r#"{"stats":{},"cards":{"green goblin skin":{"lines":["Slot: PRIMARY"],"found":true,"t":5}}}"#;
+        let l: super::Lookups = serde_json::from_str(j).unwrap();
+        assert_eq!(l.cards["green goblin skin"].lines[0], "Slot: PRIMARY");
+        let back = serde_json::to_string(&l).unwrap();
+        assert!(back.contains("\"cards\""));
+    }
+    #[test]
+    fn reads_item_cards() {
+        let w = "{{Itempage\n|itemname = Earthshaker\n|statsblock     = \nAttunable, Lore Equipped, Placeable<br>\nSlot: PRIMARY<br>\nSkill: 2H Slashing  Atk Delay: 70<br>\nDMG: 37<br>\nSTR: +6  STA: +6  DEX: -5<br>\nEffect: [[Earthquake|<span class='itemeff'>Earthquake</span>]] (Combat) at Level 45<br>\nSize: GIANT  WT: 16.0<br>\nClass: WAR PAL RNG SHD BER<br>\nRace: ALL<br>\n|focus_effect = Improved Damage III\n|merchant_value = 33p\n}}";
+        let c = super::parse_card(w);
+        assert_eq!(c.lines[0], "Attunable, Lore Equipped, Placeable");
+        assert!(c.lines.contains(&"Skill: 2H Slashing Atk Delay: 70".to_string()));
+        assert!(c.lines.contains(&"Effect: Earthquake (Combat) at Level 45".to_string()), "{:?}", c.lines);
+        assert!(c.lines.contains(&"Focus: Improved Damage III".to_string()));
+        assert_eq!(c.lines.last().unwrap(), "Value: 33p");
+    }
     use super::*;
     #[test]
     fn reads_pages() {

@@ -5,7 +5,7 @@ use super::*;
 impl App {
     pub(crate) fn ui_drops(&mut self, ui: &mut egui::Ui, pal: Palette) {
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("📊 Your drop rates").strong().size(16.0).color(pal.orange));
+            crate::heraldry::label(ui, RichText::new("📊 Your drop rates").strong().size(16.0).color(pal.orange));
             let kills: u32 = self.drops.mobs.values().map(|m| m.kills).sum();
             ui.label(RichText::new(format!("{kills} kills of {} different mobs · counted from your own log, updates live", self.drops.mobs.len())).small().color(pal.weak));
             if ui.small_button("⟳ Rebuild from my logs").on_hover_text("Re-count every kill and loot in all your eqlog files and archives (also picks up which zone each kill was in)").clicked() {
@@ -43,8 +43,8 @@ impl App {
                         ui.selectable_value(&mut self.drops_zone, z.clone(), z);
                     }
                 });
-            ui.checkbox(&mut self.drops_quest_only, "📜 quest items only");
-            ui.checkbox(&mut self.drops_show_cur, "✨ show motes").on_hover_text("Motes and Fragments of Potential drop from almost everything - they have their own tab (Character > Potential)");
+            crate::heraldry::checkbox(ui, &mut self.drops_quest_only, "📜 quest items only");
+            crate::heraldry::checkbox(ui, &mut self.drops_show_cur, "✨ show motes").on_hover_text("Motes and Fragments of Potential drop from almost everything - they have their own tab (Character > Potential)");
             ui.label(RichText::new("min kills").small().color(pal.weak));
             ui.add(egui::DragValue::new(&mut self.drops_min).range(0..=500).speed(0.3)).on_hover_text("Hide mobs you've killed fewer times than this - their rates are guesses");
         });
@@ -64,7 +64,7 @@ impl App {
         let searching = needle.chars().count() >= 2 || !zf.is_empty();
         if self.drops_view == 1 && !searching {
             ui.add_space(10.0);
-            ui.label(RichText::new("🔍 Type a mob, item or zone in the search box (2+ letters), or pick a zone, to see what dropped.").size(15.0).color(pal.accent));
+            crate::heraldry::label(ui, RichText::new("🔍 Type a mob, item or zone in the search box (2+ letters), or pick a zone, to see what dropped.").size(15.0).color(pal.accent));
             return;
         }
         match self.drops_view {
@@ -116,7 +116,7 @@ impl App {
         }
         let cached = self.drops_cache.as_ref().map(|c| c.1.clone()).unwrap_or_default();
         if !searching {
-            ui.label(RichText::new("🔍 Search an item, mob or zone (2+ letters) to see its drop rates. Until then, here are the quest items you still need that you've seen drop:").color(pal.accent));
+            crate::heraldry::label(ui, RichText::new("🔍 Search an item, mob or zone (2+ letters) to see its drop rates. Until then, here are the quest items you still need that you've seen drop:").color(pal.accent));
         }
         let rows = cached;
         ui.label(RichText::new(format!("{} item{} · click the arrow to see every mob that dropped one, best rate first · hover a rate for the exact numbers", rows.len(), if rows.len() == 1 { "" } else { "s" })).small().color(pal.weak));

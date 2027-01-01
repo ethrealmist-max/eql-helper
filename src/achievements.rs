@@ -483,14 +483,14 @@ impl App {
     pub(crate) fn ui_achievements(&mut self, ui: &mut egui::Ui, pal: Palette) {
         if self.ach.is_empty() {
             ui.add_space(8.0);
-            ui.label(RichText::new("🏆 No achievements export yet").strong().size(15.0).color(pal.reward));
+            crate::heraldry::label(ui, RichText::new("🏆 No achievements export yet").strong().size(15.0).color(pal.reward));
             ui.label("In game, type  /outputfile achievements  - it writes <Name>_<server>-Achievements.txt into your EverQuest Legends folder and shows up here by itself.");
             ui.label(RichText::new("Zone keys (Plane of Sky islands, Charasis, Veeshan's Peak, ...) are achievements in EQL, so they show up here too. New ones from your log appear as you earn them.").small().color(pal.weak));
             if !self.settings.ach_live.is_empty() {
                 ui.add_space(6.0);
                 ui.label(RichText::new("Earned since (from your log):").strong());
                 for (n, _) in self.settings.ach_live.clone() {
-                    ui.label(RichText::new(format!("✔ {n}")).color(pal.good));
+                    crate::heraldry::label(ui, RichText::new(format!("✔ {n}")).color(pal.good));
                 }
             }
             return;
@@ -498,7 +498,7 @@ impl App {
         let total: usize = self.ach.iter().map(|c| c.list.len()).sum();
         let done: usize = self.ach.iter().flat_map(|c| c.list.iter()).filter(|a| self.ach_done(a)).count();
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(format!("🏆 {done} / {total} achievements")).strong().size(15.0).color(pal.reward));
+            crate::heraldry::label(ui, RichText::new(format!("🏆 {done} / {total} achievements")).strong().size(15.0).color(pal.reward));
             ui.label(RichText::new(format!("({:.0}%)", 100.0 * done as f32 / total.max(1) as f32)).color(pal.weak));
             if let Some((p, secs)) = self.ach_loaded.as_ref().filter(|(_, s)| *s > 1_600_000_000) {
                 let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
@@ -517,7 +517,7 @@ impl App {
             egui::Frame::group(ui.style()).stroke(egui::Stroke::new(1.0_f32, pal.amber)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 let kd = keys.iter().filter(|a| self.ach_done(a)).count();
-                ui.label(RichText::new(format!("🔑 Zone keys - {kd} / {}", keys.len())).strong().color(pal.amber));
+                crate::heraldry::label(ui, RichText::new(format!("🔑 Zone keys - {kd} / {}", keys.len())).strong().color(pal.amber));
                 ui.horizontal_wrapped(|ui| {
                     for a in &keys {
                         let d = self.ach_done(a);
@@ -679,7 +679,7 @@ impl App {
                                                     ui.label(RichText::new(format!("📝 {n}")).small().color(pal.weak));
                                                 }
                                                 if !h.rewards.is_empty() {
-                                                    ui.label(RichText::new(format!("🎁 {}", h.rewards.join(", "))).small().color(pal.reward));
+                                                    crate::heraldry::label(ui, RichText::new(format!("🎁 {}", h.rewards.join(", "))).small().color(pal.reward));
                                                 }
                                             }
                                             ui.horizontal_wrapped(|ui| {

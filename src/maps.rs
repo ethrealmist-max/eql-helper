@@ -348,7 +348,7 @@ impl App {
                 self.map_zone = Some(pick);
                 self.map_view.fit = true;
             }
-            if self.map_zone.is_some() && self.current_zone.is_some() && ui.small_button("📍 back to my zone").clicked() {
+            if self.map_zone.is_some() && self.current_zone.is_some() && crate::heraldry::small_button(ui, "📍 back to my zone").clicked() {
                 self.map_zone = None;
                 self.map_view.fit = true;
             }
@@ -359,7 +359,7 @@ impl App {
             let v = &mut self.map_view;
             ui.checkbox(&mut v.kinds[0], RichText::new("💬 NPCs").color(pal.pink));
             ui.checkbox(&mut v.kinds[1], RichText::new("📦 items").color(pal.item));
-            ui.checkbox(&mut v.kinds[2], RichText::new("⚔ kills").color(pal.warn));
+            crate::heraldry::checkbox(ui, &mut v.kinds[2], RichText::new("⚔ kills").color(pal.warn));
             ui.checkbox(&mut v.kinds[3], RichText::new("all spawn points").small());
             ui.checkbox(&mut v.labels, RichText::new("map labels").small());
             ui.checkbox(&mut v.follow, RichText::new("follow me").small()).on_hover_text("Keep your last /loc in the middle");
@@ -578,7 +578,7 @@ Click to copy · manage pins in the list on the right", up.label, up.y, up.x));
                     }
                     let n_conf = pins.iter().filter(|p| p.conflict.is_some()).count();
                     if n_conf > 0 {
-                        ui.label(RichText::new(format!("⚠ {n_conf} spot(s) where EQL wiki and TAKP disagree - dashed lines on the map. Hover a pin for both.")).small().color(pal.amber));
+                        crate::heraldry::label(ui, RichText::new(format!("⚠ {n_conf} spot(s) where EQL wiki and TAKP disagree - dashed lines on the map. Hover a pin for both.")).small().color(pal.amber));
                         ui.add_space(4.0);
                     }
                     for kind in [0usize, 4, 1, 2] {
@@ -613,7 +613,7 @@ Click to copy · manage pins in the list on the right", up.label, up.y, up.x));
                     let (forage, ground_nowhere) = self.zone_forage_ground(&zone);
                     if !ground_nowhere.is_empty() {
                         ui.add_space(4.0);
-                        ui.label(RichText::new("✨ Ground spawns - spot not known").strong().color(pal.good));
+                        crate::heraldry::label(ui, RichText::new("✨ Ground spawns - spot not known").strong().color(pal.good));
                         for (it, why) in &ground_nowhere {
                             ui.horizontal_wrapped(|ui| {
                                 self.ent(ui, it, sources::Ent::Item, RichText::new(it).color(pal.good));
@@ -634,7 +634,7 @@ Click to copy · manage pins in the list on the right", up.label, up.y, up.x));
                     }
                     let mine: Vec<(usize, Pin2)> = self.settings.pins.iter().enumerate().filter(|(_, p)| game::same_zone(&p.zone, &zone)).map(|(i, p)| (i, p.clone())).collect();
                     ui.add_space(4.0);
-                    ui.label(RichText::new("📌 My pins").strong().color(pal.violet)).on_hover_text("Right-click anywhere on the map to add one");
+                    crate::heraldry::label(ui, RichText::new("📌 My pins").strong().color(pal.violet)).on_hover_text("Right-click anywhere on the map to add one");
                     if mine.is_empty() {
                         ui.label(RichText::new("Right-click the map to add your own marker (camp spots, hidden doors...).").small().color(pal.weak));
                     }
@@ -651,7 +651,7 @@ Click to copy · manage pins in the list on the right", up.label, up.y, up.x));
                         });
                     }
                     ui.add_space(6.0);
-                    ui.label(RichText::new("✨ star = ground spawn to pick up.\nRing: green = EQL wiki or two sources agree, amber = TAKP only (classic spawn), red = a guess.\n📖 EQL wiki  ⚒ TAKP  🌀 ZAM  📜 quest text\nDrag to move, wheel to zoom.").small().color(pal.weak));
+                    crate::heraldry::label(ui, RichText::new("✨ star = ground spawn to pick up.\nRing: green = EQL wiki or two sources agree, amber = TAKP only (classic spawn), red = a guess.\n📖 EQL wiki  ⚒ TAKP  🌀 ZAM  📜 quest text\nDrag to move, wheel to zoom.").small().color(pal.weak));
                 });
             });
         });

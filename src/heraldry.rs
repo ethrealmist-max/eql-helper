@@ -765,40 +765,61 @@ impl Icon {
     }
 }
 
-pub(crate) fn heading(ui: &mut egui::Ui, title: &str, accent: Color32, ink: Color32, size: f32) {
+/// The drawn icon for an emoji at the start of a label ("📍 Jump to ..." -> Pin), and the rest of the text.
+pub(crate) fn prefix_icon(text: &str) -> Option<(Icon, &str)> {
     use Icon::*;
-    let (prefix, mut rest) = title.split_once(' ').unwrap_or(("", title));
+    let (prefix, rest) = text.split_once(' ')?;
+    let rest = rest.trim_start();
     let glyph = match prefix {
         "🏰" => Castle,
         "⏱" => Clock,
-        "💰" => Database,
-        "✨" => Spark,
-        "💎" => Gem,
-        "⭐" => Star,
-        "🌟" if rest == "AA Points" => Advancement,
-        "💀" => Target,
+        "💰" | "🗄" | "💾" => Database,
+        "✨" | "💡" => Spark,
+        "💎" | "🎁" => Gem,
+        "⭐" | "★" => Star,
+        "🌟" if rest.starts_with("AA") => Advancement,
+        "🌟" => Star,
+        "💀" | "🎯" => Target,
         "☠" => Skull,
-        "🗄" => Database,
-        "🎟" | "♻" => Rebirth,
+        "🎟" | "♻" | "⬆" | "🔄" => Rebirth,
         "📜" => Scroll,
         "📍" | "📌" => Pin,
         "🗺" => Route,
-        "💡" => Spark,
-        "⬆" => Rebirth,
         "🔗" | "🔌" => Link,
-        "🔊" => Bell,
-        "★" => Star,
+        "🔊" | "🔔" => Bell,
         "🚩" => Flag,
-        "🎯" => Target,
-        "✔" => Check,
+        "✔" | "✅" => Check,
         "⚠" => Alert,
         "🎒" => Section(crate::Section::Items),
         "🏆" => Trophy,
-        "🔑" => Key,
-        "🗡" => Section(crate::Section::Combat),
-        "📰" => Book,
-        _ => {
-            rest = title;
+        "🔑" | "🗝" => Key,
+        "🗡" | "⚔" => Section(crate::Section::Combat),
+        "👤" => Section(crate::Section::Character),
+        "🏠" => Section(crate::Section::Home),
+        "📰" | "📖" | "📚" => Book,
+        "📊" | "📈" => Bars,
+        "🔍" | "🔎" => Search,
+        "📋" => Copy,
+        "👁" => Watch,
+        "🛡" => Armor,
+        "⏳" => Hourglass,
+        "⏰" => Timer,
+        "🔨" | "⚒" => Hammer,
+        "⚖" => Scales,
+        "☁" => Cloud,
+        "❓" => Help,
+        "📂" | "📁" => Folder,
+        "🖥" => Screen,
+        _ => return None,
+    };
+    Some((glyph, rest))
+}
+
+pub(crate) fn heading(ui: &mut egui::Ui, title: &str, accent: Color32, ink: Color32, size: f32) {
+    use Icon::*;
+    let (glyph, rest) = match prefix_icon(title) {
+        Some(x) => x,
+        None => (
             match title {
                 "Setup checklist" => Check,
                 "Game folders" => Folder,
@@ -811,8 +832,9 @@ pub(crate) fn heading(ui: &mut egui::Ui, title: &str, accent: Color32, ink: Colo
                     ui.label(RichText::new(title).strong().size(size).color(ink));
                     return;
                 }
-            }
-        }
+            },
+            title,
+        ),
     };
     // Reserve a separate column on every line. A Label can reset first-line
     // indentation when egui lays it out in a wrapping horizontal row.
@@ -838,6 +860,139 @@ pub(crate) fn heading(ui: &mut egui::Ui, title: &str, accent: Color32, ink: Colo
     glyph.draw(ui.painter(), center, accent, accent);
     let origin = rect.left_top() + vec2(ICON + GAP, (height - text.size().y) / 2.);
     ui.painter().galley(origin, text, ink);
+}
+
+
+impl Icon {
+    /// Draw at any size (the icons are designed 18 points across).
+    pub(crate) fn draw_sized(self, p: &egui::Painter, center: Pos2, size: f32, ink: Color32, detail: Color32) {
+        let s = size / 18.0;
+        if (s - 1.0).abs() < 0.02 {
+            self.draw(p, center, ink, detail);
+            return;
+        }
+        let layer = p.layer_id();
+        let start = p.ctx().graphics_mut(|g| g.entry(layer).next_idx().0);
+        self.draw(p, center, ink, detail);
+        let end = p.ctx().graphics_mut(|g| g.entry(layer).next_idx().0);
+        // scale about the centre
+        let t = egui::emath::TSTransform::new(center.to_vec2() * (1.0 - s), s);
+        p.ctx().graphics_mut(|g| {
+            let list = g.entry(layer);
+            for i in start..end {
+                list.mutate_shape(egui::layers::ShapeIdx(i), |c| c.shape.transform(t));
+            }
+        });
+    }
+}
+
+/// A label's text with its leading emoji taken off and room left for a drawn icon.
+struct Iconic {
+    job: egui::text::LayoutJob,
+    icon: Icon,
+    color: Color32,
+    size: f32,
+    row: f32,
+}
+
+fn iconic(ui: &egui::Ui, rt: &RichText) -> Option<Iconic> {
+    let text = rt.text();
+    let (icon, rest) = prefix_icon(text)?;
+    let cut = text.len() - rest.len();
+    let mut job = egui::text::LayoutJob::default();
+    rt.clone().append_to(&mut job, ui.style(), egui::FontSelection::Default, egui::Align::Center);
+    if job.text.len() < cut || job.sections.is_empty() {
+        return None;
+    }
+    job.text = job.text[cut..].to_string();
+    for sec in &mut job.sections {
+        sec.byte_range = sec.byte_range.start.saturating_sub(cut)..sec.byte_range.end.saturating_sub(cut);
+    }
+    job.sections.retain(|s| !s.byte_range.is_empty());
+    let first = job.sections.first()?;
+    let size = first.format.font_id.size;
+    let row = ui.fonts(|f| f.row_height(&first.format.font_id));
+    let color = if first.format.color == Color32::PLACEHOLDER { ui.visuals().text_color() } else { first.format.color };
+    let icon_px = (size * 1.2).round();
+    job.sections[0].leading_space = icon_px + 3.0;
+    Some(Iconic { job, icon, color, size: icon_px, row })
+}
+
+impl Iconic {
+    fn paint(&self, ui: &egui::Ui, left: f32, top: f32, ink: Option<Color32>) {
+        let c = ink.unwrap_or(self.color);
+        let center = egui::pos2(left + self.size / 2.0, top + self.row / 2.0);
+        self.icon.draw_sized(ui.painter(), center, self.size, c, c);
+    }
+}
+
+/// ui.label, with a leading emoji drawn as one of the app's icons.
+pub(crate) fn label(ui: &mut egui::Ui, text: impl Into<RichText>) -> egui::Response {
+    let rt: RichText = text.into();
+    match iconic(ui, &rt) {
+        Some(mut ic) if ui.layout().is_horizontal() => {
+            // in a row egui sets the first line's indent itself, so the icon gets its own space
+            ic.job.sections[0].leading_space = 0.0;
+            let (rect, _) = ui.allocate_exact_size(vec2(ic.size, ic.row), egui::Sense::hover());
+            let r = ui.label(ic.job.clone());
+            ic.paint(ui, rect.left(), r.rect.top(), None);
+            r
+        }
+        Some(ic) => {
+            let r = ui.label(ic.job.clone());
+            ic.paint(ui, r.rect.left(), r.rect.top(), None);
+            r
+        }
+        None => ui.label(rt),
+    }
+}
+
+fn button_with(ui: &mut egui::Ui, rt: RichText, small: bool) -> egui::Response {
+    match iconic(ui, &rt) {
+        Some(ic) => {
+            let mut b = egui::Button::new(ic.job.clone());
+            if small {
+                b = b.small();
+            }
+            let r = ui.add(b);
+            let pad = if small { 0.0 } else { ui.spacing().button_padding.x };
+            let ink = if r.hovered() || r.has_focus() { Some(ui.visuals().widgets.hovered.fg_stroke.color) } else { None };
+            let ink = if ic.color == ui.visuals().text_color() { ink.or(Some(ic.color)) } else { Some(ic.color) };
+            ic.paint(ui, r.rect.left() + pad, r.rect.center().y - ic.row / 2.0, ink);
+            r
+        }
+        None => {
+            if small {
+                ui.small_button(rt)
+            } else {
+                ui.button(rt)
+            }
+        }
+    }
+}
+
+/// ui.button, with a leading emoji drawn as one of the app's icons.
+pub(crate) fn button(ui: &mut egui::Ui, text: impl Into<RichText>) -> egui::Response {
+    button_with(ui, text.into(), false)
+}
+
+/// ui.small_button, with a leading emoji drawn as one of the app's icons.
+pub(crate) fn small_button(ui: &mut egui::Ui, text: impl Into<RichText>) -> egui::Response {
+    button_with(ui, text.into(), true)
+}
+
+/// ui.checkbox, with a leading emoji drawn as one of the app's icons.
+pub(crate) fn checkbox(ui: &mut egui::Ui, on: &mut bool, text: impl Into<RichText>) -> egui::Response {
+    let rt: RichText = text.into();
+    match iconic(ui, &rt) {
+        Some(ic) => {
+            let r = ui.checkbox(on, ic.job.clone());
+            let x = r.rect.left() + ui.spacing().icon_width + ui.spacing().icon_spacing;
+            ic.paint(ui, x, r.rect.center().y - ic.row / 2.0, None);
+            r
+        }
+        None => ui.checkbox(on, rt),
+    }
 }
 
 #[test]

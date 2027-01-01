@@ -472,7 +472,7 @@ impl App {
                     }
                     for (i, why, seen) in res[k].iter().take(80) {
                         if *seen > 0 {
-                            ui.label(RichText::new(format!("✔ {} ({seen}×)", d.list[*i].sp.n)).small().strong().color(pal.good)).on_hover_text("Seen in your log - this is what really happened");
+                            crate::heraldry::label(ui, RichText::new(format!("✔ {} ({seen}×)", d.list[*i].sp.n)).small().strong().color(pal.good)).on_hover_text("Seen in your log - this is what really happened");
                         } else {
                             ui.label(RichText::new(&d.list[*i].sp.n).small().color(pal.item)).on_hover_text(format!("Predicted by the stacking rules: {why}"));
                         }
@@ -482,7 +482,7 @@ impl App {
                     }
                 });
             }
-            ui.label(RichText::new("✔ green = seen in your log (what really happened). Others are predicted by the stacking rules - hover for the reason. Your log always wins.").small().color(pal.weak));
+            crate::heraldry::label(ui, RichText::new("✔ green = seen in your log (what really happened). Others are predicted by the stacking rules - hover for the reason. Your log always wins.").small().color(pal.weak));
         });
     }
 
@@ -924,7 +924,7 @@ impl App {
             );
             let total = p.spells.len() + p.songs.len().min(self.settings.aura_songs.min(6) as usize);
             if total > 15 {
-                ui.label(RichText::new(format!("⚠ That's {total} buffs - EQL has room for 15 (songs count too). Drop the ones you need least.")).small().color(pal.amber));
+                crate::heraldry::label(ui, RichText::new(format!("⚠ That's {total} buffs - EQL has room for 15 (songs count too). Drop the ones you need least.")).small().color(pal.amber));
             }
             let row = |ui: &mut egui::Ui, pk: &Pick| {
                 let v = &d.list[pk.i];

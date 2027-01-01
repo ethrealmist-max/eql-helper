@@ -641,7 +641,7 @@ impl App {
                         }
                     });
                 ui.checkbox(&mut self.lsearch.all_chars, "all characters").on_hover_text("Off: just the character you're playing");
-                if ui.button(RichText::new("🔍 Search").strong()).clicked() {
+                if crate::heraldry::button(ui, RichText::new("🔍 Search").strong()).clicked() {
                     go = true;
                 }
             });
@@ -734,13 +734,13 @@ impl App {
             let mut more: Option<(usize, usize)> = None;
             crate::group_box(ui, pal, &format!("📍 In {}'s log, {}", hit.character, hit.stamp), pal.amber, |ui| {
                 ui.horizontal(|ui| {
-                    if ui.small_button("⬆ more before").clicked() {
+                    if crate::heraldry::small_button(ui, "⬆ more before").clicked() {
                         more = Some((lines.len() + 40, 40));
                     }
                     if ui.small_button("⬇ more after").clicked() {
                         more = Some((40, lines.len() + 40));
                     }
-                    if ui.small_button("📋 Copy these lines").clicked() {
+                    if crate::heraldry::small_button(ui, "📋 Copy these lines").clicked() {
                         ui.ctx().copy_text(lines.iter().map(|(_, l)| l.as_str()).collect::<Vec<_>>().join("\n"));
                     }
                     if ui.small_button("✖ Back to results").clicked() {
