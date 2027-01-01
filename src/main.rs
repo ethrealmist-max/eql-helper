@@ -2,6 +2,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod ovwin;
+mod loot_view;
 mod crawls;
 mod reincarnate;
 mod logsearch;
@@ -797,6 +798,11 @@ struct App {
     hist_selected: Option<usize>,
     tab_history: bool,
     hist_show_all: bool,
+    /// Loot History: filter text, what happened, quest items only, how many rows shown
+    loot_q: String,
+    loot_went: loot_view::Went,
+    loot_quest_only: bool,
+    loot_show: usize,
     confirm_clear: bool,
     tab: Tab,
     pal: Palette,
@@ -1140,6 +1146,10 @@ impl App {
             hist_selected: None,
             tab_history: false,
             hist_show_all: false,
+            loot_q: String::new(),
+            loot_went: Default::default(),
+            loot_quest_only: false,
+            loot_show: 200,
             confirm_clear: false,
             tab: Tab::Home,
             pal: theme::palette(night),

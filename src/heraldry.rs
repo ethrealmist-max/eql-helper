@@ -931,12 +931,17 @@ pub(crate) fn label(ui: &mut egui::Ui, text: impl Into<RichText>) -> egui::Respo
     let rt: RichText = text.into();
     match iconic(ui, &rt) {
         Some(mut ic) if ui.layout().is_horizontal() => {
-            // in a row egui sets the first line's indent itself, so the icon gets its own space
+            // in a row egui sets the first line's indent itself, so the icon gets its own space -
+            // kept together as one widget, so a table (Grid) still sees one cell
             ic.job.sections[0].leading_space = 0.0;
-            let (rect, _) = ui.allocate_exact_size(vec2(ic.size, ic.row), egui::Sense::hover());
-            let r = ui.label(ic.job.clone());
-            ic.paint(ui, rect.left(), r.rect.top(), None);
-            r
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 3.0;
+                let (rect, _) = ui.allocate_exact_size(vec2(ic.size, ic.row), egui::Sense::hover());
+                let r = ui.label(ic.job.clone());
+                ic.paint(ui, rect.left(), r.rect.top(), None);
+                r
+            })
+            .inner
         }
         Some(ic) => {
             let r = ui.label(ic.job.clone());
@@ -1098,7 +1103,7 @@ fn themed_controls_fit_and_render() {
                     )
                     .enumerate()
                     {
-                        let label = if i < 2 { "" } else { "My Quest Items" };
+                        let label = if i < 2 { "" } else { "Quest Items" };
                         let r = icon.control(ui, label, pal.item, i % 2 == 0, vec2(0., 29.));
                         assert!(r.rect.height() >= 26.);
                         if !label.is_empty() {

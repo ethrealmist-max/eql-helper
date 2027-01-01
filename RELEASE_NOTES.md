@@ -1,3 +1,15 @@
+EQL Helper 2.3.0
+
+- Loot History is now a timeline of everything you loot: one row per drop, newest first, with when,
+  which mob or chest, the zone, and what happened to it - kept in your bags, sold (and for how
+  much), stored in your Tradeskill Depot or Dragon's Hoard, put in your collections or currency,
+  merged into your collection, or destroyed. It updates when you sell or deposit something later.
+  Filter by item, mob or zone, by what happened, or show quest items only. It's built from your
+  logs, so it goes back as far as they do (the first start re-reads them once).
+- "My Quest Items" is now just "Quest Items".
+- Fixed: tables with an icon in them (like the reward column of your Dungeon Crawl runs) no longer
+  push the rest of the row one column over.
+
 EQL Helper 2.2.0
 
 - Item hover cards: hover any item name to see its stats the way the game's item window shows

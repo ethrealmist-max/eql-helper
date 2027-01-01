@@ -684,7 +684,7 @@ impl App {
             ("Trip Planner", Tab::Trip, "🚩"),
             ("Plane of Sky", Tab::Sky, "☁"),
             ("Achievements & Keys", Tab::Achievements, "🏆"),
-            ("My Quest Items (inventory)", Tab::Inventory, "🎒"),
+            ("Quest Items (inventory)", Tab::Inventory, "🎒"),
             ("Spare Quest Items", Tab::Spares, "♻"),
             ("Loot History", Tab::History, "🎒"),
             ("Drop Rates", Tab::Drops, "📊"),

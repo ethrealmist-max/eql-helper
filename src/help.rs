@@ -250,7 +250,7 @@ impl App {
             Tab::Log => ("Settings. Start with the setup checklist - every line has a fix button.", "Settings"),
             Tab::Spares => ("Quest items you hold that no quest of yours still needs: safe to sell, destroy or give away.", "Inventory"),
             Tab::Exalts => ("Your Exaltations and the effects still locked in your items. Search by name or by what it does (spell haste, life tap...).", "Exaltation"),
-            Tab::History => ("Every quest item you've looted, when and from what.", "Inventory"),
+            Tab::History => ("Everything you've looted, newest first: when, from what, where, and what happened to it - kept, sold, stored, merged into a collection or destroyed.", "Inventory"),
             Tab::Sky => ("Plane of Sky: the islands, keys and the class tests, with what you have.", "Sky"),
             _ => ("Quest items you're holding: which quest uses each, who to give it to. Right-click an item for the wiki and other sources.", "Inventory"),
         };

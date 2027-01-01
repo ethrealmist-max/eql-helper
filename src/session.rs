@@ -38,6 +38,8 @@ pub struct Loot {
     /// what happened to it: "Bags", "Sold (7 gold 5 silver)", "Tradeskill Depot", "Dragon's Hoard",
     /// "Currency", "Collections", later "Sold to Merchant X", "Destroyed"...
     pub went: String,
+    /// the zone you were in
+    pub zone: String,
 }
 
 /// "and stored it in your tradeskill depot" -> "Tradeskill Depot"
@@ -73,17 +75,24 @@ fn went_from(rest: &str) -> String {
     }
 }
 
-impl Session {
-    /// Something you looted earlier was sold, stored or destroyed: update the newest matching one.
-    fn later(&mut self, item: &str, went: String) {
-        let key = item.trim().to_lowercase();
-        if let Some(l) = self.loot.iter_mut().rev().find(|l| l.went == "Bags" && {
-            let b = l.item.to_lowercase();
-            b == key || b.ends_with(&format!(" {key}"))
-        }) {
-            l.went = went;
-        }
+/// Something you looted earlier was sold, stored or destroyed: update the newest matching drop.
+fn later_in(list: &mut [Loot], item: &str, went: &str) {
+    let key = item.trim().to_lowercase();
+    if let Some(l) = list.iter_mut().rev().find(|l| l.went == "Bags" && {
+        let b = l.item.to_lowercase();
+        b == key || b.ends_with(&format!(" {key}"))
+    }) {
+        l.went = went.to_string();
     }
+}
+
+/// The session's last few drops and the whole loot timeline.
+fn later(s: &mut Session, log: &mut [Loot], item: &str, went: String) {
+    later_in(&mut s.loot, item, &went);
+    later_in(log, item, &went);
+}
+
+impl Session {
 
     pub fn secs(&self) -> i64 {
         (self.end - self.start).max(0)
@@ -130,15 +139,19 @@ impl CharStats {
             // in EQL destroying an item sells it: "You received 20 platinum, 6 gold, 3 silver and 4 copper from that item."
             let cp = coin(r);
             s.coin += cp;
+            let sold = format!("Destroyed, sold for {}", crate::character::coin_txt(cp));
             if let Some(l) = s.loot.iter_mut().rev().find(|l| l.went == "Destroyed") {
-                l.went = format!("Destroyed, sold for {}", crate::character::coin_txt(cp));
+                l.went = sold.clone();
+            }
+            if let Some(l) = self.loot_log.iter_mut().rev().find(|l| l.went == "Destroyed") {
+                l.went = sold;
             }
         } else if let Some(r) = body.strip_prefix("You receive ") {
             if r.contains(" from ") {
                 s.coin += coin(r.split(" from ").next().unwrap_or(""));
             }
             if let Some((item, _, who)) = game::extract_sold(body) {
-                s.later(&item, format!("Sold to {who}"));
+                later(s, &mut self.loot_log, &item, format!("Sold to {who}"));
             }
         } else if let Some(r) = body.strip_prefix("You looted ") {
             // currency (motes, fragments) and loot sold on the spot
@@ -174,7 +187,7 @@ impl CharStats {
                 None if n > 1 => format!("{n} {item}"),
                 None => item.to_string(),
             };
-            push_loot(s, t, label, from, went);
+            push_loot(s, &mut self.loot_log, &self.zone, t, label, from, went);
         } else if let Some(r) = body.strip_prefix("--You have looted ").or_else(|| body.strip_prefix("--You looted ")) {
             let r = r.trim_end_matches("--").trim_end_matches('.');
             let (what, from) = r.split_once(" from ").unwrap_or((r, ""));
@@ -183,17 +196,17 @@ impl CharStats {
                 Some((f, rest)) => (f.to_string(), went_from(rest)),
                 None => (from.to_string(), "Bags".to_string()),
             };
-            push_loot(s, t, what.to_string(), from.replace("'s corpse", ""), went);
+            push_loot(s, &mut self.loot_log, &self.zone, t, what.to_string(), from.replace("'s corpse", ""), went);
         } else if let Some(r) = body.strip_prefix("You have deposited ") {
             // "You have deposited 4 Spider Venom Sac to your personal depot."
             if let Some((what, to)) = r.rsplit_once(" to your ") {
                 let item = what.split_once(' ').filter(|(n, _)| n.chars().all(|c| c.is_ascii_digit())).map(|x| x.1).unwrap_or(what);
-                s.later(item, place_label(to));
+                later(s, &mut self.loot_log, item, place_label(to));
             }
         } else if let Some(r) = body.strip_prefix("You successfully destroyed ") {
             let what = r.trim_end_matches('.');
             let item = what.split_once(' ').filter(|(n, _)| n.chars().all(|c| c.is_ascii_digit())).map(|x| x.1).unwrap_or(what);
-            s.later(item, "Destroyed".into());
+            later(s, &mut self.loot_log, item, "Destroyed".into());
         } else if let Some(z) = body.strip_prefix("You have entered ") {
             let (base, _) = game::split_zone(z.trim_end_matches('.'));
             if !s.zones.contains(&base) {
@@ -203,12 +216,43 @@ impl CharStats {
     }
 }
 
-fn push_loot(s: &mut Session, t: i64, item: String, from: String, went: String) {
+/// Drops kept for the Loot History timeline (the newest).
+pub const KEEP_LOG: usize = 8000;
+
+fn push_loot(s: &mut Session, log: &mut Vec<Loot>, zone: &str, t: i64, item: String, from: String, went: String) {
     s.items += 1;
-    s.loot.push(Loot { t, item, from: from.trim().to_string(), went });
+    let l = Loot { t, item, from: from.trim().trim_end_matches('.').trim().to_string(), went, zone: zone.to_string() };
+    log.push(l.clone());
+    if log.len() > KEEP_LOG + 500 {
+        log.drain(..log.len() - KEEP_LOG);
+    }
+    s.loot.push(l);
     if s.loot.len() > KEEP_LOOT {
         s.loot.remove(0);
     }
+}
+
+/// How "what happened to it" is shown: icon, colour, words.
+pub(crate) fn went_look(went: &str, pal: &Palette) -> (&'static str, Color32, String) {
+    let (icon, col) = if went.starts_with("Sold") {
+        ("💰", pal.amber)
+    } else if went.contains("Depot") {
+        ("⚒", pal.teal)
+    } else if went.contains("Hoard") {
+        ("🐉", pal.violet)
+    } else if went == "Currency" {
+        ("💰", pal.reward)
+    } else if went.contains("ollection") {
+        ("💎", pal.accent)
+    } else if went.starts_with("Destroyed, sold") {
+        ("💰", pal.amber)
+    } else if went == "Destroyed" {
+        ("✖", pal.warn)
+    } else {
+        ("🎒", pal.good)
+    };
+    let shown = if went.is_empty() || went == "Bags" { "Kept in your bags".to_string() } else { went.to_string() };
+    (icon, col, shown)
 }
 
 fn pot_text(s: &Session, frag: bool) -> String {
@@ -291,32 +335,15 @@ impl App {
                 ui.label(RichText::new("Nothing yet.").color(pal.weak));
             }
             egui::Grid::new("sess_loot").num_columns(4).striped(true).spacing([16.0, 4.0]).show(ui, |ui| {
-                for Loot { t, item, from, went } in cur.loot.iter().rev().take(10) {
+                for Loot { t, item, from, went, .. } in cur.loot.iter().rev().take(10) {
                     ui.label(RichText::new(ago(*t)).small().color(pal.weak));
                     let base = item.split(" -> ").next().unwrap_or(item);
                     let base = base.split_once(' ').filter(|(n, _)| n.chars().all(|c| c.is_ascii_digit())).map(|x| x.1).unwrap_or(base);
                     let col = if mote_rank(base).is_some() { pal.reward } else { pal.item };
                     self.ent(ui, base, sources::Ent::Item, RichText::new(item).color(col));
                     ui.label(RichText::new(from).small().color(pal.weak));
-                    let (icon, col) = if went.starts_with("Sold") {
-                        ("💰", pal.amber)
-                    } else if went.contains("Depot") {
-                        ("⚒", pal.teal)
-                    } else if went.contains("Hoard") {
-                        ("🐉", pal.violet)
-                    } else if went == "Currency" {
-                        ("💰", pal.reward)
-                    } else if went.contains("ollection") {
-                        ("💎", pal.accent)
-                    } else if went.starts_with("Destroyed, sold") {
-                        ("💰", pal.amber)
-                    } else if went == "Destroyed" {
-                        ("✖", pal.warn)
-                    } else {
-                        ("🎒", pal.good)
-                    };
-                    let shown = if went.is_empty() { "Bags".to_string() } else { went.clone() };
-                    ui.label(RichText::new(format!("{icon} {}", if shown == "Bags" { "Kept in your bags" } else { &shown })).small().color(col));
+                    let (icon, col, shown) = went_look(went, &pal);
+                    ui.label(RichText::new(format!("{icon} {shown}")).small().color(col));
                     ui.end_row();
                 }
             });
@@ -351,6 +378,21 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn loot_timeline_keeps_every_drop() {
+        let mut c = CharStats::default();
+        c.feed(1000, "Welcome to EverQuest Legends!");
+        c.feed(1001, "You have entered Karnor's Castle.");
+        c.feed(1010, "You looted a Rusty Dagger from a goblin's corpse.");
+        c.feed(1011, "You looted a Rusty Dagger from a goblin's corpse.");
+        c.feed(1020, "You have deposited 1 Rusty Dagger to your personal depot.");
+        let log = &c.loot_log;
+        assert_eq!(log.len(), 2);
+        assert_eq!(log[0].went, "Bags");
+        assert_eq!(log[1].went, "Tradeskill Depot");
+        assert_eq!(log[1].zone, "Karnor's Castle");
+        assert_eq!(log[1].from, "a goblin");
+    }
     #[test]
     fn destroying_sells_it() {
         let mut c = CharStats::default();

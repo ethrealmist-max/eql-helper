@@ -169,6 +169,9 @@ pub struct CharStats {
     pub spell_names: BTreeSet<String>,
     /// play sessions, oldest first (see session.rs)
     pub sessions: Vec<crate::session::Session>,
+    /// every drop, oldest first, with what happened to it (Loot History)
+    #[serde(default)]
+    pub loot_log: Vec<crate::session::Loot>,
     /// Dungeon Crawls, oldest first (see crawls.rs); the last may still be running
     pub crawls: Vec<crate::crawls::Crawl>,
     /// reincarnation AA lines from the log: (time, is a class, name, rank) - see reincarnate.rs
@@ -650,7 +653,7 @@ struct ReadCache {
     stats: CharStats,
 }
 
-const CACHE_V: u32 = 12;
+const CACHE_V: u32 = 13;
 
 /// Like from_log, but remembers where it got to: archives are read once, and of the live
 /// log only the part written since last time. Anything unexpected (a file changed, shrank,

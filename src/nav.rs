@@ -34,10 +34,10 @@ impl App {
         v
     }
 
-    /// The row under the Items tabs on My Quest Items / Loot History: scan, look up, and the tab's own actions.
+    /// The row under the Items tabs on Quest Items: scan, look up, and the tab's own actions.
     /// (Its own row, so nothing overlaps on narrower windows.)
     pub(crate) fn ui_items_toolbar(&mut self, ui: &mut egui::Ui, pal: Palette) {
-        if !matches!(self.tab, Tab::Inventory | Tab::History) {
+        if self.tab != Tab::Inventory {
             return;
         }
         // wraps onto a second line when the window is narrow, instead of piling up
@@ -82,14 +82,13 @@ impl App {
     pub(crate) fn ui_section_bar(&mut self, ui: &mut egui::Ui, pal: Palette) {
         ui.horizontal_wrapped(|ui| match section_of(self.tab) {
             Section::Items => {
-                let n_hist = self.history.lock().map(|h| h.entries.values().filter(|e| e.is_quest()).count()).unwrap_or(0);
-                self.sub_tab(ui, Tab::Inventory, "My Quest Items".into(), pal.item);
+                self.sub_tab(ui, Tab::Inventory, "Quest Items".into(), pal.item);
                 let ns = self.spares().0.len();
                 self.sub_tab(ui, Tab::Spares, if ns > 0 { format!("Spare Quest Items ({ns})") } else { "Spare Quest Items".into() }, pal.good);
                 let nx = self.my_exalts().0.len();
                 self.sub_tab(ui, Tab::Exalts, if nx > 0 { format!("Exaltations ({nx})") } else { "Exaltations".into() }, pal.teal);
                 self.sub_tab(ui, Tab::Tradeskills, "Tradeskills".into(), pal.teal);
-                self.sub_tab(ui, Tab::History, format!("Loot History ({n_hist})"), pal.tabs[1]);
+                self.sub_tab(ui, Tab::History, "Loot History".into(), pal.tabs[1]);
                 self.sub_tab(ui, Tab::Drops, "Drop Rates".into(), pal.orange);
             }
             Section::Quests => {
@@ -163,7 +162,7 @@ impl App {
         ui.separator();
     }
 
-    /// Scan inventory / copy command / look up an item: shared by My Quest Items, Loot History and Gear Loadouts.
+    /// Scan inventory / copy command / look up an item: shared by Quest Items and Gear Loadouts.
     pub(crate) fn ui_scan_controls(&mut self, ui: &mut egui::Ui, pal: Palette) {
                 ui.separator();
                 if self.busy {

@@ -428,7 +428,7 @@ impl App {
 
         // ---------------- right side: depends on the section
         match section_of(self.tab) {
-            Section::Items if matches!(self.tab, Tab::Inventory | Tab::History) => {
+            Section::Items if self.tab == Tab::Inventory => {
                 self.side_panel(ctx, "side_inv", |me, ui| {
                     ui.add_space(4.0);
                     me.ui_details(ui, pal);
@@ -501,6 +501,10 @@ impl App {
                 }
                 Tab::Patches => {
                     self.ui_patch_notes(ui, pal);
+                    return;
+                }
+                Tab::History => {
+                    self.ui_loot_timeline(ui, pal);
                     return;
                 }
                 Tab::Spares => {
