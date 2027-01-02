@@ -1,4 +1,4 @@
-//! Home screen (everything at a glance) and the Ctrl+K "search everything" palette.
+//! Home screen (everything at a glance) and the Ctrl+K search window (find in the app, or search the EQL wiki).
 
 use super::*;
 
@@ -10,6 +10,8 @@ pub enum Jump {
     Item(String),
     Tab(Tab),
     Search(String),
+    /// look it up on the EQL wiki instead
+    Wiki(String),
     Skill(String),
     Help(String),
     /// an achievement or key: the Achievements tab, searched for it
@@ -29,6 +31,48 @@ pub struct Hit {
     pub sub: String,
     pub jump: Jump,
     score: i32,
+}
+
+/// Darken the app behind the window `window` (its title). True when the dark part was clicked.
+fn dim_behind(ctx: &egui::Context, window: &str) -> bool {
+    let screen = ctx.screen_rect();
+    let clicked = egui::Area::new(egui::Id::new((window, "dim")))
+        .order(egui::Order::Foreground)
+        .fixed_pos(screen.min)
+        .show(ctx, |ui| {
+            ui.painter().rect_filled(screen, 0.0, Color32::from_black_alpha(110));
+            ui.allocate_rect(screen, egui::Sense::click()).clicked()
+        })
+        .inner;
+    // clicking the dark part brings it to the front, and egui remembers that: without this it would
+    // cover the window the next time, and every click in the window would close it
+    ctx.move_to_top(egui::LayerId::new(egui::Order::Foreground, egui::Id::new(window)));
+    clicked
+}
+
+/// The results list: as tall as it needs to be, up to what fits (the window itself has no set height).
+pub(crate) fn results_area(ui: &egui::Ui) -> egui::ScrollArea {
+    let h = (ui.ctx().screen_rect().height() - 290.0).clamp(90.0, 420.0);
+    egui::ScrollArea::vertical().max_height(h).min_scrolled_height(h)
+}
+
+/// One result in the search window: icon and name, with a small line under it.
+pub(crate) fn result_row(ui: &mut egui::Ui, pal: Palette, icon: Option<heraldry::Icon>, caption: &str, sub: &str, sel: bool, w: f32) -> egui::Response {
+    let mut job = egui::text::LayoutJob::default();
+    job.append(caption, if icon.is_some() { 24. } else { 0. }, egui::TextFormat {
+        font_id: egui::TextStyle::Button.resolve(ui.style()),
+        color: if sel { pal.reward } else { ui.visuals().text_color() },
+        ..Default::default()
+    });
+    let r = ui.add(egui::Button::new(job).fill(if sel { pal.accent.linear_multiply(0.18) } else { Color32::TRANSPARENT }).stroke(egui::Stroke::NONE).min_size(egui::vec2(w - 20.0, 26.0)));
+    if let Some(icon) = icon {
+        icon.draw(ui.painter(), r.rect.left_center() + egui::vec2(12., 0.), pal.item, pal.accent);
+    }
+    ui.horizontal(|ui| {
+        ui.add_space(28.0);
+        ui.label(RichText::new(sub).small().color(pal.weak));
+    });
+    r
 }
 
 /// Small fuzzy score: whole-word and prefix matches first, then substrings, then "all letters in order".
@@ -188,7 +232,7 @@ impl App {
                 ui.add_space(10.0);
                 self.ui_scan_age(ui, &pal);
                 ui.add_space(10.0);
-                ui.label(RichText::new("Ctrl+K to search everything").small().color(pal.weak));
+                ui.label(RichText::new("Ctrl+K: find in app · Ctrl+Shift+K: search wiki").small().color(pal.weak));
                 if ui.small_button("⚙ Customize").on_hover_text("Hide cards or change their order").clicked() {
                     self.home_custom = true;
                 }
@@ -628,9 +672,12 @@ impl App {
             }
             Jump::Search(s) => {
                 self.cmdk_q = s;
-                self.cmdk_sel = 0;
-                self.cmdk_open = true;
-                self.cmdk_focus = true;
+                self.open_search(false);
+            }
+            Jump::Wiki(s) => {
+                self.cmdk_q = s;
+                self.open_search(true);
+                self.wiki_find.start = true;
             }
             Jump::Zone(z) => {
                 self.map_zone = Some(z);
@@ -797,25 +844,33 @@ impl App {
         }
         hits.sort_by(|a, b| b.score.cmp(&a.score).then(a.title.cmp(&b.title)));
         hits.truncate(40);
+        if !needle.trim().is_empty() {
+            hits.push(Hit { icon: "📖", title: format!("Search the EQL wiki for \"{}\"", needle.trim()), sub: "Not in the app? Look it up online at eqlwiki.com".into(), jump: Jump::Wiki(needle.trim().into()), score: 0 });
+        }
         hits
     }
 
     pub(crate) fn ui_cmdk(&mut self, ctx: &egui::Context, pal: Palette) {
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::K)) {
-            self.cmdk_open = !self.cmdk_open;
-            self.cmdk_cache.1 = None;
-            self.cmdk_sel = 0;
-            self.cmdk_focus = true;
+        // the one with Shift first: plain Ctrl+K would take it too
+        for (mods, wiki) in [(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, true), (egui::Modifiers::COMMAND, false)] {
+            if ctx.input_mut(|i| i.consume_key(mods, egui::Key::K)) {
+                if self.cmdk_open && self.wiki_find.on == wiki {
+                    self.cmdk_open = false;
+                } else {
+                    self.open_search(wiki);
+                }
+            }
         }
         if !self.cmdk_open {
             return;
         }
         // only search again when the text changes (the list is big)
-        if self.cmdk_cache.0 != self.cmdk_q || self.cmdk_cache.1.is_none() {
+        let on_wiki = self.wiki_find.on;
+        if !on_wiki && (self.cmdk_cache.0 != self.cmdk_q || self.cmdk_cache.1.is_none()) {
             let h = self.cmdk_hits(&self.cmdk_q.clone());
             self.cmdk_cache = (self.cmdk_q.clone(), Some(h));
         }
-        let hits = self.cmdk_cache.1.clone().unwrap_or_default();
+        let hits = if on_wiki { Vec::new() } else { self.cmdk_cache.1.clone().unwrap_or_default() };
         let (up, down, enter, esc) = ctx.input_mut(|i| {
             (
                 i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
@@ -831,19 +886,15 @@ impl App {
         if down && !hits.is_empty() {
             self.cmdk_sel = (self.cmdk_sel + 1).min(hits.len() - 1);
         }
-        if up {
+        if up && !on_wiki {
             self.cmdk_sel = self.cmdk_sel.saturating_sub(1);
         }
         let mut pick: Option<Jump> = if enter { hits.get(self.cmdk_sel).map(|h| h.jump.clone()) } else { None };
         let screen = ctx.screen_rect();
         let w = (screen.width() * 0.6).clamp(420.0, 720.0);
-        egui::Area::new(egui::Id::new("cmdk_dim")).order(egui::Order::Foreground).fixed_pos(screen.min).show(ctx, |ui| {
-            let r = ui.allocate_rect(screen, egui::Sense::click());
-            ui.painter().rect_filled(screen, 0.0, Color32::from_black_alpha(110));
-            if r.clicked() {
-                self.cmdk_open = false;
-            }
-        });
+        if dim_behind(ctx, "cmdk") {
+            self.cmdk_open = false;
+        }
         egui::Window::new("cmdk")
             .title_bar(false)
             .resizable(false)
@@ -853,9 +904,26 @@ impl App {
             .anchor(egui::Align2::CENTER_TOP, [0.0, 70.0])
             .frame(egui::Frame::window(&ctx.style()).inner_margin(egui::Margin::same(12.0)).rounding(10.0))
             .show(ctx, |ui| {
+                // which search this is
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("🔍").size(18.0));
-                    let te = ui.add(egui::TextEdit::singleline(&mut self.cmdk_q).hint_text("Search quests, items, NPCs, mobs, zones, spells, your stuff, screens...").desired_width(w - 60.0).font(egui::TextStyle::Heading));
+                    for (wiki, icon, name, color, keys) in [(false, heraldry::Icon::Search, "Find in App", pal.quest, "Ctrl+K"), (true, heraldry::Icon::Book, "Search EQL Wiki", pal.teal, "Ctrl+Shift+K")] {
+                        if icon.control(ui, name, color, on_wiki == wiki, egui::vec2(w / 2.0 - 14.0, 32.0)).on_hover_text(keys).clicked() && on_wiki != wiki {
+                            self.open_search(wiki);
+                        }
+                    }
+                });
+                ui.label(
+                    RichText::new(if on_wiki { "Searches eqlwiki.com online. Pages open in your web browser." } else { "Searches only what's already in EQL Helper: your quests, items, zones and screens." })
+                        .small()
+                        .color(pal.weak),
+                );
+                let mut search = std::mem::take(&mut self.wiki_find.start);
+                ui.horizontal(|ui| {
+                    let hint = if on_wiki { "An item, quest, NPC, zone or topic..." } else { "Find a quest, item, NPC, mob, zone, spell or screen..." };
+                    let te = ui.add(egui::TextEdit::singleline(&mut self.cmdk_q).hint_text(hint).desired_width(w - if on_wiki { 110.0 } else { 28.0 }).font(egui::TextStyle::Heading));
+                    if on_wiki && ui.add_enabled(!self.cmdk_q.trim().is_empty(), egui::Button::new("Search")).clicked() {
+                        search = true;
+                    }
                     if self.cmdk_focus {
                         te.request_focus();
                         self.cmdk_focus = false;
@@ -865,12 +933,16 @@ impl App {
                     }
                 });
                 ui.separator();
+                if on_wiki {
+                    self.ui_wiki_find(ui, pal, w, search || enter);
+                    return;
+                }
                 if self.cmdk_q.trim().is_empty() {
                     ui.label(RichText::new("Type to search. Up / Down to move, Enter to open, Esc to close.").color(pal.weak));
-                } else if hits.is_empty() {
-                    ui.label(RichText::new("No matches").color(pal.weak));
+                } else if hits.len() == 1 {
+                    ui.label(RichText::new("Nothing in the app matches.").color(pal.weak));
                 }
-                egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                results_area(ui).show(ui, |ui| {
                     for (i, h) in hits.iter().enumerate() {
                         let sel = i == self.cmdk_sel;
                         use heraldry::Icon;
@@ -879,6 +951,7 @@ impl App {
                             Jump::Zone(_) => Some(Icon::Pin),
                             Jump::Item(_) => Some(Icon::Section(Section::Items)),
                             Jump::Search(_) => Some(Icon::Search),
+                            Jump::Wiki(_) => Some(Icon::Book),
                             Jump::Skill(_) => Some(Icon::Hammer),
                             Jump::Help(_) => Some(Icon::Help),
                             Jump::Achievement(_) => Some(Icon::Trophy),
@@ -888,30 +961,10 @@ impl App {
                             Jump::Quest(_) => None, // retain class-specific markers
                         };
                         let caption = if icon.is_some() { h.title.clone() } else { format!("{}  {}", h.icon, h.title) };
-                        let r = ui.add(
-                            egui::Button::new({
-                                let mut job = egui::text::LayoutJob::default();
-                                job.append(&caption, if icon.is_some() { 24. } else { 0. }, egui::TextFormat {
-                                    font_id: egui::TextStyle::Button.resolve(ui.style()),
-                                    color: if sel { pal.reward } else { ui.visuals().text_color() },
-                                    ..Default::default()
-                                });
-                                job
-                            })
-                            .fill(if sel { pal.accent.linear_multiply(0.18) } else { Color32::TRANSPARENT })
-                            .min_size(egui::vec2(w - 20.0, 26.0))
-                            .frame(sel),
-                        );
-                        if let Some(icon) = icon {
-                            icon.draw(ui.painter(), r.rect.left_center() + egui::vec2(12.,0.), pal.item, pal.accent);
-                        }
+                        let r = result_row(ui, pal, icon, &caption, &h.sub, sel, w);
                         if sel && (up || down) {
                             r.scroll_to_me(None);
                         }
-                        ui.horizontal(|ui| {
-                            ui.add_space(28.0);
-                            ui.label(RichText::new(&h.sub).small().color(pal.weak));
-                        });
                         if r.clicked() {
                             pick = Some(h.jump.clone());
                         }
@@ -1019,3 +1072,39 @@ impl App {
     }
 }
 
+#[cfg(test)]
+mod search_window_tests {
+    use super::*;
+
+    #[test]
+    fn clicks_inside_dont_close_it() {
+        let ctx = egui::Context::default();
+        let mut t = 0.0;
+        // show the window for a click at `pos`: (the dark part was clicked, the button was clicked)
+        let mut click = |pos: egui::Pos2| {
+            let mut got = (false, false);
+            let press = |pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+            for events in [vec![], vec![egui::Event::PointerMoved(pos)], vec![press(true)], vec![press(false)], vec![]] {
+                t += 0.1;
+                let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0))), time: Some(t), events, ..Default::default() };
+                let _ = ctx.run(input, |ctx| {
+                    got.0 |= dim_behind(ctx, "test window");
+                    egui::Window::new("test window").title_bar(false).order(egui::Order::Foreground).fixed_pos([200.0, 200.0]).show(ctx, |ui| {
+                        got.1 |= ui.add_sized([200.0, 100.0], egui::Button::new("x")).clicked();
+                    });
+                });
+            }
+            // closed for a moment
+            for _ in 0..3 {
+                t += 0.1;
+                let _ = ctx.run(egui::RawInput { time: Some(t), ..Default::default() }, |_| {});
+            }
+            got
+        };
+        let (inside, outside) = (egui::pos2(300.0, 260.0), egui::pos2(20.0, 20.0));
+        for _ in 0..3 {
+            assert_eq!(click(inside), (false, true));
+            assert_eq!(click(outside), (true, false));
+        }
+    }
+}

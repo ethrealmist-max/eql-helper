@@ -1,3 +1,55 @@
+EQL Helper 2.3.3
+
+New in 2.3.3:
+
+- Search Wiki (Ctrl+Shift+K): look anything up on the EQL wiki without leaving the app. Type a name
+  or topic, press Enter, and click a page in the list to open it in your browser. It uses your wiki
+  username from Settings > Data & Updates.
+- The app's own search is now called Find in App (Ctrl+K), so it's clear it only looks at what's
+  already in EQL Helper. If it finds nothing, it offers to search the wiki instead.
+- Fixed: the search results list only showed about one row at a time.
+- Fixed: clicking inside the search window could close it.
+
+Everything else since 2.3.0, in case you skipped a version:
+
+From 2.3.2:
+
+- Easier on the EQL wiki: the app now checks it for quest changes and patch notes once a day, instead
+  of every 20 minutes and at every start. If a check fails, it tries again in an hour. Official patch
+  notes are still checked every 20 minutes, and you can check the wiki yourself at any time.
+- The top bar now shows when your in-game time and your quest data were last synced, with a Sync Now
+  link that asks the wiki what changed and updates your quests if any of their pages did.
+
+From 2.3.1:
+
+- Fixed: the EQL wiki works again. Since December 31 the wiki only answers apps that say who is
+  asking, so quest updates, item stats and wiki patch notes had stopped. Add a username in
+  Settings > Data & Updates > EQL Wiki Sign-In (no password needed). The wiki sees that name, your
+  IP address and the pages the app asks for; its administrators can see signed requests for 24 hours.
+- Fixed: lookups the wiki refused were remembered as "nothing found". They're forgotten once and
+  looked up again.
+- Raid lockouts are redesigned: Raid Targets, Kill Log, Instances and Options each have their own
+  page, with search, All / Remaining / Killed filters and a progress bar.
+- Lockouts can be switched on and off with a click. Green ones come from your log, purple ones are
+  marked by you, and one you untick stays off when your logs are read again.
+- Quest checklists are redesigned: the current step is highlighted with where to go and a /way
+  button, Jump to Step takes you to it, and the list can show All, My Classes or Tracked quests.
+- Next Up and the overlay now agree: both show the earliest step you haven't finished.
+- The overlay is redrawn, with a card for your current step: what to do, where, and the /way.
+- Fixed: overlay text could look scrambled when the app opened.
+
+From 2.3.0:
+
+- Loot History is now a timeline of everything you loot: one row per drop, newest first, with when,
+  which mob or chest, the zone, and what happened to it - kept in your bags, sold (and for how
+  much), stored in your Tradeskill Depot or Dragon's Hoard, put in your collections or currency,
+  merged into your collection, or destroyed. It updates when you sell or deposit something later.
+  Filter by item, mob or zone, by what happened, or show quest items only. It's built from your
+  logs, so it goes back as far as they do (the first start re-reads them once).
+- "My Quest Items" is now just "Quest Items".
+- Fixed: tables with an icon in them (like the reward column of your Dungeon Crawl runs) no longer
+  push the rest of the row one column over.
+
 EQL Helper 2.3.2
 
 - Easier on the EQL wiki: the app now checks it for quest changes and patch notes once a day, instead

@@ -273,13 +273,13 @@ impl App {
                         ui.spacing_mut().item_spacing.x = 6.0;
                         ui.spacing_mut().interact_size.y = 32.0;
                         use heraldry::Icon;
-                        let search_w = (ui.available_width() - 800.0).clamp(145.0, 340.0);
-                        let search = if search_w >= 198.0 { "Search everything   Ctrl+K" }
-                            else if search_w >= 130.0 { "Search   Ctrl+K" } else { "Search" };
-                        if Icon::Search.control(ui, search, pal.quest, false, egui::vec2(search_w,32.)).on_hover_text("Quests, items, NPCs, zones, spells, screens - everything in the app (Ctrl+K)").clicked() {
-                            self.cmdk_open = true;
-                            self.cmdk_focus = true;
-                            self.cmdk_sel = 0;
+                        let search_w = (ui.available_width() - 925.0).clamp(165.0, 260.0);
+                        let search = "Find in App   Ctrl+K";
+                        if Icon::Search.control(ui, search, pal.quest, false, egui::vec2(search_w,32.)).on_hover_text("Search what's already in EQL Helper: your quests, items, NPCs, zones, spells and screens. Works offline. (Ctrl+K)").clicked() {
+                            self.open_search(false);
+                        }
+                        if Icon::Book.control(ui, "Search Wiki", pal.teal, false, egui::vec2(0.,32.)).on_hover_text("Look something up on eqlwiki.com. Pages open in your browser. (Ctrl+Shift+K)").clicked() {
+                            self.open_search(true);
                         }
                         self.ui_char_picker(ui);
                         let narrow = ui.ctx().screen_rect().width() < 1480.0;

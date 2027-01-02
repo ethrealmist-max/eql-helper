@@ -81,6 +81,7 @@ mod tsupdate;
 mod spelltimers;
 mod maps;
 mod quests;
+mod wiki_find;
 mod theme;
 
 use alert::Sound;
@@ -719,6 +720,8 @@ fn rows_for(inv: &InvRow, res: &LookupResult) -> Vec<Row> {
 }
 
 enum Ev {
+    /// pages the EQL wiki found for a search
+    WikiFound(String, Result<Vec<wiki_find::Page>, String>),
     Status(String),
     /// a server / zone shutdown warning from the log
     Shutdown(shutdown::Notice),
@@ -946,6 +949,7 @@ struct App {
     qd_busy: bool,
     qd_log: Vec<String>,
     cmdk_open: bool,
+    wiki_find: wiki_find::WikiFind,
     cmdk_q: String,
     cmdk_cache: (String, Option<Vec<home::Hit>>),
     attn_cache: std::cell::RefCell<Option<(Instant, Vec<attention::Attn>)>>,
@@ -1272,6 +1276,7 @@ impl App {
             qd_busy: false,
             qd_log: Vec::new(),
             cmdk_open: false,
+            wiki_find: Default::default(),
             cmdk_q: String::new(),
             cmdk_cache: (String::new(), None),
             attn_cache: Default::default(),

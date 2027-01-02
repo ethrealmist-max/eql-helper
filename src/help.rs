@@ -109,7 +109,8 @@ pub const SECTIONS: &[(&str, &[Entry])] = &[
             e("🗺", "World", "Your game's own zone maps with quest pins, the 1-55 leveling route, and game time & timers."),
             e("⚒", "Tradeskills", "Your skill in each tradeskill (from your log, or type it in), the best next combines using what you already carry, where to buy, forage or farm the rest, and the classic skill-up route. Kunark-era recipes only."),
             e("⚙", "Settings", "Game folders, the setup checklist, look and feel, alerts and quest-data updates."),
-            e("🔍", "Ctrl+K", "Search everything - quests, items, NPCs, mobs, zones, spells, every screen - from anywhere."),
+            e("🔍", "Ctrl+K", "Find in App: search what's already in EQL Helper - quests, items, NPCs, mobs, zones, spells, every screen."),
+            e("📖", "Ctrl+Shift+K", "Search Wiki: look something up on eqlwiki.com without leaving the app. You get a list of matching pages; click one to open it in your browser."),
         ],
     ),
 ];
