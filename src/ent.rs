@@ -280,6 +280,10 @@ impl App {
             if self.settings.offline {
                 return;
             }
+            if !wikisign::ready() {
+                ui.label(RichText::new("Add a wiki username in Settings > Data & Updates to see item stats").small().color(pal.weak));
+                return;
+            }
             self.card_want.borrow_mut().push(base);
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(300));
             ui.horizontal(|ui| {

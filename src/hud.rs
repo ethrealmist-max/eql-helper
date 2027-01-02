@@ -7,69 +7,144 @@ use super::*;
 #[derive(Default, Clone)]
 pub struct Section {
     pub title: String,
+    pub objectives: Vec<Objective>,
     pub col: Color32,
     pub lines: Vec<(String, Color32)>,
     /// (line index, 0..1): a bar drawn behind that line (the damage meter)
     pub bars: Vec<(usize, f32)>,
 }
 
-fn short(s: &str, n: usize) -> String {
-    if s.chars().count() <= n {
-        s.to_string()
-    } else {
-        s.chars().take(n.saturating_sub(1)).collect::<String>() + "…"
-    }
+#[derive(Clone)]
+pub struct Objective {
+    pub quest: String,
+    pub step: String,
+    pub action: String,
+    pub destination: String,
+    pub here: bool,
+    pub waypoint: Option<String>,
 }
 
 impl App {
     /// The open step of a quest to show as "now": first unfinished stage, skipping its talk step once started.
     pub(crate) fn current_step(&self, q: &quests::Quest) -> Option<(usize, usize)> {
-        let dn = |si: usize, ti: usize| self.cl_progress.is_done(&quests::step_id(&q.id, si, ti));
-        let si = q.stages.iter().enumerate().position(|(si, s)| (0..s.steps.len()).any(|ti| !dn(si, ti)))?;
-        let s = &q.stages[si];
-        let started = (0..s.steps.len()).any(|ti| dn(si, ti));
-        let ti = s.steps.iter().enumerate().find(|(ti, st)| !dn(si, *ti) && !(started && st.kind == "talk") && !(st.kind == "collect" && st.item.as_deref().map(|i| self.holding(i) >= st.count.unwrap_or(1)).unwrap_or(false))).map(|(ti, _)| ti).or_else(|| (0..s.steps.len()).find(|ti| !dn(si, *ti)))?;
-        Some((si, ti))
+        for (si, stage) in q.stages.iter().enumerate() {
+            let done = |ti| self.cl_progress.is_done(&quests::step_id(&q.id, si, ti));
+            let started = (0..stage.steps.len()).any(done);
+            let mut fallback = None;
+            for (ti, st) in stage.steps.iter().enumerate() {
+                if done(ti) || self.correction(&quests::step_id(&q.id, si, ti)).is_some_and(|c| c.hidden) {
+                    continue;
+                }
+                fallback.get_or_insert((si, ti));
+                let held = st.kind == "collect" && st.item.as_deref()
+                    .is_some_and(|item| self.holding(item) >= st.count.unwrap_or(1));
+                if !(held || started && st.kind == "talk") {
+                    return Some((si, ti));
+                }
+            }
+            if fallback.is_some() { return fallback; }
+        }
+        None
+    }
+
+    fn hud_objective(&self, q: &quests::Quest, si: usize, ti: usize, zone: &str) -> Objective {
+        let stage = &q.stages[si];
+        let st = &stage.steps[ti];
+        let id = quests::step_id(&q.id, si, ti);
+        let zones = st.zones();
+        let local = zones.iter().copied().find(|z| !zone.is_empty() && game::same_zone(z, zone));
+        let dest = local.or_else(|| zones.first().copied());
+        let primary = st.zone.as_deref().zip(dest).is_some_and(|(a,b)| game::same_zone(a,b));
+        let how = st.how.iter().find(|h| h.zone.as_deref().zip(dest)
+            .is_some_and(|(a,b)| game::same_zone(a,b)))
+            .or_else(|| st.how.iter().find(|h| h.zone.is_none()));
+        let mut destination = dest.map(game::clean_zone).unwrap_or_default();
+        if primary || dest.is_none() {
+            if let Some(area) = st.area.as_deref().filter(|a| !a.is_empty()) {
+                if !destination.is_empty() { destination.push_str(" · "); }
+                destination.push_str(area);
+            }
+        }
+        let given = how.and_then(|h| h.way.as_ref()).or_else(|| if primary || st.zone.is_none() && zones.len() <= 1 {
+            st.way.as_ref()
+        } else { None });
+        let who = how.and_then(|h| h.npc.as_ref().or_else(|| h.mobs.first()))
+            .or_else(|| if primary { st.npc.as_ref() } else { None })
+            .or_else(|| given.map(|v| &v.0));
+        let waypoint = dest.and_then(|z| self.best_way(who.map(String::as_str).unwrap_or(""), Some(z), given, st.way_note.as_deref()))
+            .map(|p| {
+                let source = if p.conflict.is_some() { " · sources differ" }
+                    else if p.level == 1 { " · TAKP" } else if p.level > 1 { " · estimate" } else { "" };
+                format!("/way {}{source}", p.coords)
+            });
+        let mut action = st.text.replace('→', "->");
+        // Keep talk instructions and hand-in requirements accessible without
+        // requiring a mouse click in the click-through overlay.
+        if local.is_some() && (st.kind == "talk" || st.kind == "turnin") {
+            if let Some(plain) = self.plain_step(&id) {
+                action = plain.replace(" The 📍 button copies a /way to them.", "");
+            }
+        }
+        if let Some(item) = st.item.as_ref().filter(|_| st.kind == "collect") {
+            let count = st.count.unwrap_or(1);
+            let have = self.holding(item);
+            let progress = if count > 1 || have > 0 { format!(" ({have}/{count})") } else { String::new() };
+            if let Some(h) = how {
+                action = match h.how.as_str() {
+                    "kill" if !h.mobs.is_empty() => format!("Kill {} and loot {item}", ent::list_or(&h.mobs, 3)),
+                    "buy" => format!("Buy {item} from {}", h.npc.as_deref().unwrap_or("a vendor")),
+                    "ground" => format!("Pick up {item} from the ground"),
+                    "forage" => format!("Forage {item}"),
+                    _ => action,
+                };
+            }
+            if !action.ends_with(&progress) { action.push_str(&progress); }
+        }
+        if primary && !destination.is_empty() {
+            // Avoid repeating a destination on both the action and the route line.
+            let place = format!(" in {destination}");
+            if let Some(rest) = action.strip_suffix(&place) {
+                action = rest.to_owned();
+            } else if action.contains(&format!("{place} and receive ")) {
+                action = action.replace(&format!("{place} and receive "), " and receive ");
+            }
+        }
+        if let Some(text) = self.correction(&id).and_then(|c| c.text.as_ref()) {
+            action = text.clone();
+        }
+        Objective {
+            quest: q.name.clone(), step: format!("Stage {} · Step {}/{}", si+1, ti+1, stage.steps.len()),
+            action, destination, here: local.is_some(), waypoint,
+        }
     }
 
     pub(crate) fn hud_sections(&self) -> Vec<Section> {
         let pal = self.pal;
         let zone = self.current_zone.clone().unwrap_or_default();
         let mut out = Vec::new();
-        // ---- now: tracked quests (or the ones you've started)
         if self.settings.ov_steps {
-            let mut lines = Vec::new();
-            let mut qs: Vec<&quests::Quest> = self.settings.tracked.iter().filter_map(|id| self.qdata.quests.iter().find(|q| &q.id == id)).collect();
-            if qs.is_empty() {
-                qs = self.qdata.quests.iter().filter(|q| {
-                    let (d, t) = self.qdata.counts(q, &self.cl_progress);
+            let mut quests: Vec<_> = self.settings.tracked.iter()
+                .filter_map(|id| self.qdata.quests.iter().find(|q| &q.id == id))
+                .collect();
+            if quests.is_empty() {
+                quests.extend(self.qdata.quests.iter().filter(|q| {
+                    let (d,t) = self.qdata.counts(q, &self.cl_progress);
                     d > 0 && d < t
-                }).take(3).collect();
+                }).take(3));
             }
-            let max = self.settings.overlay_lines.max(1);
-            for q in qs.iter().take(max) {
-                let Some((si, ti)) = self.current_step(q) else { continue };
-                let st = &q.stages[si].steps[ti];
-                let id = quests::step_id(&q.id, si, ti);
-                let here = st.zones().iter().any(|z| game::same_zone(z, &zone));
-                // the full plain-English line where you can act on it; elsewhere just what and where
-                let what = if here {
-                    self.plain_step(&id).unwrap_or_else(|| st.text.clone())
-                } else {
-                    let z = st.zones().first().map(|z| format!(" - {z}")).unwrap_or_default();
-                    format!("{}{z}", st.text.replace('→', "->"))
-                };
-                let way = if here {
-                    let name = st.npc.clone().or_else(|| st.way.as_ref().map(|w| w.0.clone())).unwrap_or_default();
-                    self.best_way(&name, Some(&zone), st.way.as_ref(), st.way_note.as_deref()).map(|p| format!("  📍/way {}", p.coords)).unwrap_or_default()
-                } else {
-                    String::new()
-                };
-                let qn = q.name.split(" (").next().unwrap_or(&q.name);
-                lines.push((format!("{}{}: {}{}", if here { "▶ " } else { "" }, short(qn, 22), short(&what, if here { 140 } else { 70 }), way), if here { pal.reward } else { Color32::from_gray(225) }));
-            }
-            if !lines.is_empty() {
-                out.push(Section { title: "👉 Now".into(), col: pal.reward, lines, bars: vec![] });
+            let selected = self.qdata.quests.get(self.qsel).map(|q| &q.id);
+            let mut steps: Vec<_> = quests.into_iter().filter_map(|q| {
+                self.current_step(q).map(|(si,ti)| (q,si,ti))
+            }).collect();
+            // Keep the selected tracked quest first, then objectives in the current zone.
+            steps.sort_by_key(|(q,si,ti)| {
+                let local = q.stages[*si].steps[*ti].zones().iter().any(|z| game::same_zone(z,&zone));
+                (Some(&q.id) != selected, !local)
+            });
+            let objectives: Vec<_> = steps.into_iter().take(self.settings.overlay_lines.max(1))
+                .map(|(q,si,ti)| self.hud_objective(q, si, ti, &zone)).collect();
+            if !objectives.is_empty() {
+                out.push(Section { objectives, col: pal.item, ..Default::default() });
             }
         }
         // ---- here: exactly what to get in this zone
@@ -107,7 +182,7 @@ impl App {
                 lines.push((format!("🏦 Take out of storage first: {}", f.item), Color32::from_rgb(255, 180, 80)));
             }
             if !lines.is_empty() {
-                out.push(Section { title: format!("🎯 Here: {}", game::clean_zone(&zone)), col: pal.teal, lines, bars: vec![] });
+                out.push(Section { title: format!("🎯 Here: {}", game::clean_zone(&zone)), col: pal.teal, lines, objectives: vec![], bars: vec![] });
             }
         }
         // ---- timers
@@ -122,7 +197,7 @@ impl App {
                 lines.push((format!("⏰ {label} in {}", lockouts::dur(at - now)), pal.amber));
             }
             if !lines.is_empty() {
-                out.push(Section { title: "⏳ Timers".into(), col: pal.teal, lines, bars: vec![] });
+                out.push(Section { title: "⏳ Timers".into(), col: pal.teal, lines, objectives: vec![], bars: vec![] });
             }
         }
         // ---- next combine
@@ -136,7 +211,7 @@ impl App {
                         title: format!("⚒ {sk} {lvl}"),
                         col: pal.item,
                         lines: vec![(format!("Make {} (trivial {}, {}% success) - {tail}", p.recipe.name, p.recipe.trivial.unwrap_or(0), p.chance), Color32::from_gray(225))],
-                        bars: vec![],
+                        objectives: vec![], bars: vec![],
                     });
                 }
             }

@@ -2,7 +2,58 @@
 
 use super::*;
 
+fn step_disclosure(ui: &mut egui::Ui, pal: &Palette, open: bool, key: egui::Id) {
+    let text = if open { "Hide Details" } else { "Details" };
+    if ui.add(egui::Button::new(RichText::new(text).size(12.).color(pal.accent)).frame(false))
+        .on_hover_text("Locations, sources, and how to complete this step").clicked() {
+        ui.ctx().data_mut(|d| d.insert_temp(key, !open));
+    }
+}
+
 impl App {
+    fn step_destination(&self, ui: &mut egui::Ui, pal: &Palette, st: &quests::Step, copied: &mut Option<String>) {
+        let mut zones = st.zones();
+        let here = |z: &str| self.current_zone.as_deref().is_some_and(|a|game::same_zone(a,z));
+        zones.sort_by_key(|z| !here(z));
+        ui.horizontal_wrapped(|ui| {
+            for (i, &z) in zones.iter().enumerate() {
+                if i>0 { ui.weak("or"); }
+                let local = here(z);
+                let color = if local {pal.good} else {pal.item};
+                if i==0 {
+                    crate::heraldry::label(ui,RichText::new(if local {"📍 You’re here"} else {"📍 Go to"}).color(color));
+                }
+                self.ent(ui,z,sources::Ent::Zone,RichText::new(game::clean_zone(z)).strong().color(color));
+                if st.zone.as_deref()==Some(z) {
+                    if let Some(area)=&st.area {ui.weak(format!("· {area}"));}
+                }
+            }
+            if zones.is_empty() {
+                if let Some(area)=&st.area {
+                    crate::heraldry::label(ui, RichText::new(format!("📍 {area}")).color(pal.item));
+                } else if st.way.is_none() {
+                    ui.weak("No destination listed");
+                }
+            }
+            let name=st.npc.as_deref().or_else(||st.way.as_ref().map(|w|w.0.as_str())).unwrap_or("");
+            let destination=st.zone.as_deref().or_else(|| if zones.len()==1 {Some(zones[0])} else {None});
+            if destination.is_some() || st.way.is_some() {
+                if let Some(pick)=self.best_way(name,destination,st.way.as_ref(),st.way_note.as_deref()) {
+                    let cmd=format!("/way {}",pick.coords);
+                    let confidence=match pick.level {0=>"",1=>" · TAKP",_=>" · estimate"};
+                    let label=if zones.len()>1 {
+                        format!("Copy /way · {}{confidence}", destination.unwrap_or(&pick.label))
+                    } else {format!("Copy /way{confidence}")};
+                    let tip=format!("{}  ·  {}\n{cmd}\n{}\n{}\nPaste into game chat.",pick.label,destination.unwrap_or(""),pick.srcs.join(" + "),pick.conflict.as_deref().unwrap_or(""));
+                    if ui.button(RichText::new(label).color(if pick.level==0 {pal.good}else{pal.amber})).on_hover_text(tip).clicked(){
+                        *copied=Some(cmd);
+                    }
+                    if pick.conflict.is_some(){ui.label(RichText::new("Sources disagree").small().color(pal.amber));}
+                }
+            }
+        });
+    }
+
     pub(crate) fn ui_quests(&mut self, ui: &mut egui::Ui, pal: Palette) {
         let night = self.settings.night_mode;
         let mut toggles: Vec<(String, bool)> = Vec::new();
@@ -17,53 +68,90 @@ impl App {
             }
         }
         self.ui_turnin_suggest(ui, &pal);
-        let h = ui.available_height();
-        // the quest list gets wider in a big window, so long names don't wrap
-        let list_w = (ui.available_width() * 0.24).clamp(270.0, 420.0);
+
+        let list_w = (ui.available_width() * 0.28).clamp(240.0, 355.0);
         ui.horizontal_top(|ui| {
-            // ---------- left: quest list
             ui.vertical(|ui| {
                 ui.set_width(list_w);
-                ui.add(egui::TextEdit::singleline(&mut self.q_search).hint_text("search quests, items, NPCs...").desired_width(list_w - 10.0));
-                egui::ScrollArea::vertical().id_salt("qlist").max_height(h - 40.0).show(ui, |ui| {
-                    let needle = self.q_search.trim().to_lowercase();
-                    // next up: the quests you've starred (tracked) and haven't finished - not every quest that
-                    // happens to have a step ticked from an item in your bags
-                    let mut next: Vec<(usize, String)> = Vec::new();
-                    for (qi, q) in self.qdata.quests.iter().enumerate() {
-                        let (d, t) = self.qdata.counts(q, &self.cl_progress);
-                        if self.is_tracked(&q.id) && d < t {
-                            // continue from the furthest stage you've made progress in
-                            let dn = |si: usize, ti: usize| self.cl_progress.is_done(&quests::step_id(&q.id, si, ti));
-                            let last = q.stages.iter().enumerate().filter(|(si, s)| (0..s.steps.len()).any(|ti| dn(*si, ti))).map(|(si, _)| si).max().unwrap_or(0);
-                            let si = if (0..q.stages[last].steps.len()).all(|ti| dn(last, ti)) { last + 1 } else { last };
-                            if let Some(s) = q.stages.get(si) {
-                                let started = (0..s.steps.len()).any(|ti| dn(si, ti));
-                                if let Some(st) = s.steps.iter().enumerate().find(|(ti, st)| !dn(si, *ti) && !(started && st.kind == "talk")).map(|(_, st)| st) {
-                                    next.push((qi, format!("{} - {}", s.name, st.text)));
-                                }
-                            }
-                        }
+                ui.spacing_mut().item_spacing.y = 4.;
+                ui.horizontal(|ui| {
+                    let reserve = if self.q_search.is_empty() { 0.0 } else { 52.0 };
+                    ui.add(egui::TextEdit::singleline(&mut self.q_search)
+                        .hint_text("Search quests, items, NPCs or zones")
+                        .desired_width(list_w - reserve - 10.0));
+                    if !self.q_search.is_empty() && ui.small_button("Clear").clicked() {
+                        self.q_search.clear();
                     }
-                    if next.is_empty() {
-                        ui.label(RichText::new("NEXT UP").strong().color(pal.amber));
-                        ui.label(RichText::new("Star (★) the quests you're working on and their next step shows here.").small().color(pal.weak));
-                        ui.separator();
-                    } else {
-                        ui.label(RichText::new("NEXT UP · your starred quests").strong().color(pal.amber));
-                        for (qi, txt) in next.iter().take(8) {
-                            let q = &self.qdata.quests[*qi];
-                            if ui.selectable_label(false, RichText::new(format!("{} {}: {}", icons::class(&q.class), q.name, txt.replace('→', "->"))).color(class_color(&q.class, &pal, night))).clicked() {
-                                select = Some(*qi);
-                            }
+                });
+                let filter_id = ui.id().with("quest-list-filter");
+                let mut filter = ui.data(|d| d.get_temp::<u8>(filter_id)).unwrap_or(0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    for (value, label, hint) in [
+                        (0, "All", "Show every quest"),
+                        (1, "My Classes", "Your classes and quests open to everyone. Run /who to refresh."),
+                        (2, "Tracked", "Star a quest to add it here"),
+                    ] {
+                        let active = filter == value;
+                        let ink = if active { nav::tab_ink(pal.accent) } else { ui.visuals().text_color() };
+                        let mut button = egui::Button::new(RichText::new(label).color(ink)).rounding(6.);
+                        if active { button = button.fill(pal.accent); }
+                        if ui.add(button).on_hover_text(hint).clicked() { filter = value; }
+                    }
+                });
+                ui.data_mut(|d| d.insert_temp(filter_id, filter));
+                ui.separator();
+                if filter == 1 && self.chr.classes.is_empty() {
+                    ui.weak("Run /who to filter by class.");
+                }
+                let mut matches = 0;
+                let mut scroll = egui::ScrollArea::vertical().id_salt(("qlist",filter));
+                let search_id = filter_id.with("search");
+                let changed = ui.data_mut(|d| {
+                    let changed = d.get_temp::<String>(search_id).as_ref() != Some(&self.q_search);
+                    if changed { d.insert_temp(search_id,self.q_search.clone()); }
+                    changed
+                });
+                if changed { scroll = scroll.vertical_scroll_offset(0.0); }
+                scroll.max_height(ui.available_height()).show(ui, |ui| {
+                    let needle = self.q_search.trim().to_lowercase();
+                    let selected_id = filter_id.with("visible-quest");
+                    let reveal = needle.is_empty() && ui.data_mut(|d| {
+                        let changed = d.get_temp::<usize>(selected_id) != Some(self.qsel);
+                        d.insert_temp(selected_id, self.qsel);
+                        changed
+                    });
+                    if needle.is_empty() && filter != 1 {
+                        let next: Vec<_> = self.qdata.quests.iter().enumerate()
+                            .filter(|(_,q)| self.is_tracked(&q.id))
+                            .filter_map(|(i,q)| self.current_step(q).map(|(si,ti)| (i,q,si,ti)))
+                            .collect();
+                        if !next.is_empty() {
+                            egui::CollapsingHeader::new(RichText::new(format!("Next Up · {}",next.len())).strong().color(pal.amber))
+                                .id_salt(("next-up",filter))
+                                .default_open(filter==2)
+                                .show(ui, |ui| {
+                                    for (i,q,si,ti) in next {
+                                        let stage=&q.stages[si];
+                                        let step=&stage.steps[ti];
+                                        if ui.selectable_label(self.qsel==i,RichText::new(&q.name).strong()).clicked() {
+                                            select=Some(i);
+                                        }
+                                        let summary = RichText::new(format!("{} · {}",stage.name,step.text)).color(pal.weak);
+                                        if ui.add(egui::Label::new(summary).wrap().sense(egui::Sense::click())).clicked() {
+                                            select = Some(i);
+                                        }
+                                        ui.add_space(4.0);
+                                    }
+                                });
+                            ui.separator();
                         }
-                        ui.separator();
                     }
                     for (title, epic, access) in [("IKSAR CLASS QUESTS", false, false), ("ZONE ACCESS & KEYS", false, true), ("EPIC 1.0", true, false)] {
                         if access && !self.qdata.quests.iter().any(|q| q.kind == "access") {
                             continue;
                         }
-                        ui.label(RichText::new(title).strong().color(if epic { pal.violet } else if access { pal.teal } else { pal.reward }));
+                        let mut heading = false;
                         for (class, idxs) in quests::group_by_class(&self.qdata, epic) {
                             // sub-quests (the Monk robe quests) show indented under their parent instead
                             let idxs: Vec<usize> = idxs.into_iter().filter(|i| self.qdata.quests[*i].parent.is_none() && (epic || (self.qdata.quests[*i].kind == "access") == access)).collect();
@@ -79,7 +167,13 @@ impl App {
                                 .into_iter()
                                 .filter(|&i| {
                                     let q = &self.qdata.quests[i];
+                                    if filter==2 && !self.is_tracked(&q.id) {return false;}
+                                    if filter==1 && self.quest_for_me(q)==Some(false) {return false;}
                                     needle.is_empty()
+                                        || q.class.to_lowercase().contains(&needle)
+                                        || q.rewards.iter().any(|r|r.to_lowercase().contains(&needle))
+                                        || q.stages.iter().any(|s| s.name.to_lowercase().contains(&needle) ||
+                                            s.steps.iter().any(|st| [st.item.as_deref(),st.npc.as_deref()].into_iter().flatten().any(|v| v.to_lowercase().contains(&needle))))
                                         || q.name.to_lowercase().contains(&needle)
                                         || q.stages.iter().any(|s| s.steps.iter().any(|st| st.text.to_lowercase().contains(&needle) || st.zone.as_deref().unwrap_or("").to_lowercase().contains(&needle)))
                                 })
@@ -87,8 +181,15 @@ impl App {
                             if shown.is_empty() {
                                 continue;
                             }
-                            if !epic {
-                                ui.label(RichText::new(format!("{} {class}", icons::class(&class))).small().strong().color(cc));
+                            if !heading {
+                                if matches > 0 { ui.add_space(9.0); }
+                                ui.label(RichText::new(title).strong().color(pal.weak));
+                                heading = true;
+                            }
+                            matches += shown.len();
+                            if !epic && !access {
+                                ui.add_space(3.0);
+                                crate::heraldry::label(ui, RichText::new(format!("{} {class}",icons::class(&class))).strong().color(cc));
                             }
                             for i in shown {
                                 let q = &self.qdata.quests[i];
@@ -99,32 +200,41 @@ impl App {
                                     _ => String::new(),
                                 };
                                 let sub = q.parent.is_some();
-                                let label = if sub {
-                                    format!("› {}  {d}/{t}", q.name)
-                                } else {
-                                    format!("{}{} {}  {d}/{t}{low}", if mine { "🎯 " } else { "" }, icons::class(&q.class), if epic { q.class.clone() } else { q.name.clone() })
-                                };
-                                let txt = RichText::new(label).color(if d == t && t > 0 { pal.good } else { cc });
-                                let txt = if mine { txt.strong() } else { txt };
-                                // star on the left, the name wraps beside it (long names used to drop below the star)
-                                let txt = if sub { txt.small() } else { txt };
+                                let selected = self.qsel == i;
+                                let color = if selected { nav::tab_ink(pal.accent) } else if d==t && t>0 {pal.good}
+                                    else if mine {cc} else {ui.visuals().text_color()};
+                                let name = if epic && !sub {&q.class} else {&q.name};
+                                let label = if sub { format!("› {name}") } else {format!("{name}{low}")};
                                 ui.horizontal_top(|ui| {
-                                    ui.set_max_width(list_w - 8.0);
-                                    ui.spacing_mut().item_spacing.x = 2.0;
-                                    if sub {
-                                        ui.add_space(16.0);
+                                    ui.spacing_mut().item_spacing.x=3.0;
+                                    if sub {ui.add_space(14.0);}
+                                    if self.star_button(ui,&pal,&q.id) {star=Some(q.id.clone());}
+                                    let progress=format!("{d}/{t}");
+                                    let font=egui::FontId::proportional(12.0);
+                                    let pw=ui.fonts(|f| f.layout_no_wrap(progress.clone(),font.clone(),color).size().x)+12.;
+                                    let width=ui.available_width();
+                                    let mut text=RichText::new(label).color(color);
+                                    if sub {text=text.small();}
+                                    if selected || mine {text=text.strong();}
+                                    let job=egui::WidgetText::from(text).into_galley(ui,Some(egui::TextWrapMode::Wrap),(width-pw-16.).max(45.),egui::TextStyle::Body);
+                                    let height=(job.size().y+8.).max(26.);
+                                    let (rect,r)=ui.allocate_exact_size(egui::vec2(width,height),egui::Sense::click());
+                                    if selected && reveal { r.scroll_to_me(Some(egui::Align::Center)); }
+                                    let p=ui.painter();
+                                    if selected || r.hovered() || r.has_focus() {
+                                        p.rect_filled(rect,5.,if selected {pal.accent} else {ui.visuals().widgets.hovered.bg_fill});
                                     }
-                                    if self.star_button(ui, &pal, &q.id) {
-                                        star = Some(q.id.clone());
-                                    }
-                                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                                    if ui.add(egui::SelectableLabel::new(self.qsel == i, txt)).clicked() {
-                                        select = Some(i);
-                                    }
+                                    p.galley(egui::pos2(rect.left()+8.,rect.center().y-job.size().y/2.),job,color);
+                                    p.text(rect.right_center()-egui::vec2(5.,0.),egui::Align2::RIGHT_CENTER,&progress,font,
+                                        if selected {color} else if d==t && t>0 {pal.good} else {pal.weak});
+                                    r.widget_info(||egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel,true,selected,format!("{} {progress}",q.name)));
+                                    if r.on_hover_text(format!("{} · {} · {progress} steps",q.name,q.class)).clicked(){select=Some(i);}
                                 });
                             }
                         }
-                        ui.add_space(6.0);
+                    }
+                    if matches==0 {
+                        ui.weak(if filter==2 && needle.is_empty() {"Star a quest in All to track it here."} else {"No matching quests. Try All or clear the search."});
                     }
                 });
             });
@@ -159,25 +269,42 @@ impl App {
                 }
                 let Some(q) = self.qdata.quests.get(self.qsel).cloned() else { return };
                 let cc = class_color(&q.class, &pal, night);
-                // ---- the quest's header, in one box: name and buttons, what it is, rewards, progress, sources
+                let target = self.current_step(&q);
+                let focus_id = egui::Id::new(("quest-focus", &q.id));
+                let mut jump = false;
+                // Keep the quest and controls visible while steps scroll.
                 egui::Frame::none()
-                    .fill(cc.linear_multiply(0.05))
-                    .stroke(egui::Stroke::new(1.5_f32, cc.linear_multiply(0.7)))
+                    .fill(pal.header_bg)
+                    .stroke(egui::Stroke::new(1.0_f32, pal.weak.gamma_multiply(0.32)))
                     .rounding(8.0)
                     .inner_margin(egui::Margin::symmetric(12.0, 10.0))
                     .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                // name on the left, Track / Hide done / note on the right
-                ui.horizontal(|ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.set_max_width((ui.available_width() - 300.0).max(200.0));
-                        sourcing::quest_menu(ui, &pal, &q, RichText::new(format!("{} {}", icons::class(&q.class), q.name)).size(20.0).strong().color(cc));
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        self.note_button(ui, &q.id, &q.name);
-                        ui.checkbox(&mut self.q_hide_done, "Hide done steps");
+                ui.horizontal_wrapped(|ui| {
+                    sourcing::quest_menu(ui, &pal, &q, RichText::new(format!("{} {}", icons::class(&q.class), q.name)).size(19.0).strong().color(ui.visuals().strong_text_color()));
+                });
+                let (d,t)=self.qdata.counts(&q,&self.cl_progress);
+                let frac=d as f32 / t.max(1) as f32;
+                ui.horizontal_wrapped(|ui|{
+                    ui.label(RichText::new(format!("{d} / {t} steps")).strong().color(pal.weak))
+                        .on_hover_text("Loot and inventory scans can complete steps automatically. A stage reward completes that stage and all earlier stages.");
+                    if let Some((si, ti)) = target {
+                        jump = crate::heraldry::button(ui, RichText::new("🎯 Jump to Step").color(pal.item))
+                            .on_hover_text(format!("Go to stage {}, step {}", si+1, ti+1)).clicked();
+                    }
+                    let width = ui.available_size_before_wrap().x;
+                    if width > 35. {
+                        ui.add(egui::ProgressBar::new(frac).desired_width(width-4.).desired_height(5.).fill(cc));
+                    }
+                });
+                ui.horizontal_wrapped(|ui|{
+                    let on=self.is_tracked(&q.id);
+                    if ui.add(egui::Button::new(RichText::new(if on {"★ Tracking"} else {"★ Track"}).color(if on {pal.amber}else{pal.accent})))
+                        .on_hover_text("Show this quest in Tracked and on the HUD").clicked(){ track_click=true; }
+                    self.note_button(ui,&q.id,&q.name);
+                    ui.checkbox(&mut self.q_hide_done, "Hide Completed");
                         if ui
-                            .checkbox(&mut self.settings.steps_open, "Show all details")
+                            .checkbox(&mut self.settings.steps_open, "Expand Details")
                             .on_hover_text("Open every step's details (where to go, /way buttons, what to kill). Off: each step shows one line and ⏵ details opens it")
                             .changed()
                         {
@@ -186,19 +313,28 @@ impl App {
                             ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("step_gen"), g + 1));
                             self.save_settings();
                         }
-                        let on = self.is_tracked(&q.id);
-                        let tb = egui::Button::new(RichText::new(if on { "★ Tracking" } else { "★ Track" }).color(if on { pal.amber } else { pal.weak }))
-                            .stroke(egui::Stroke::new(1.0_f32, if on { pal.amber } else { pal.weak }))
-                            .rounding(6.0);
-                        if ui.add(tb).on_hover_text("Tracked quests show in 'Needed in this zone' (pick 'Tracked quests' there)").clicked() {
-                            track_click = true;
-                        }
-                    });
                 });
+                });
+                ui.add_space(5.0);
+                // Hold the target through the stage opening animation.
+                let now = ui.input(|i| i.time);
+                if let Some((si, ti)) = target {
+                    ui.data_mut(|d| {
+                        let previous = d.get_temp::<(usize,usize)>(focus_id);
+                        if jump || previous.is_some_and(|old| old != (si,ti)) || previous.is_none() && si > 0 {
+                            d.insert_temp(focus_id.with("until"), now + 0.30);
+                        }
+                        d.insert_temp(focus_id,(si,ti));
+                    });
+                } else {
+                    ui.data_mut(|d| d.remove::<(usize,usize)>(focus_id));
+                }
+                let reveal_step = ui.data(|d| d.get_temp::<f64>(focus_id.with("until"))).is_some_and(|end| now < end);
+                egui::ScrollArea::vertical().id_salt(("qsteps", self.qsel)).max_height(ui.available_height()).auto_shrink([false;2]).show(ui, |ui| {
                 // what it is, your guild standing, where it's written up
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(icons::quest_kind(&q.kind)).color(cc));
-                    ui.label(RichText::new(format!("{} · {}", q.class, match q.kind.as_str() { "epic" => "Epic 1.0", "armor" => "armor quest", "ring" => "Chardok ring quest (any class)", "access" => "zone access / key quest (any class) - EverQuest Legends, not EQ2", _ => "class quest" })).color(pal.weak));
+                    ui.label(RichText::new(format!("{} · {}", q.class, match q.kind.as_str() { "epic" => "Epic 1.0", "armor" => "armor quest", "ring" => "Chardok ring quest (any class)", "access" => "Zone access · All classes", _ => "class quest" })).color(pal.weak));
                     sourcing::source_icons(ui, &pal, &sourcing::quest_page(&q), sources::Ent::Quest, &{
                         let page = sourcing::quest_page(&q);
                         let mut k = vec![(format!("{page} (eqlwiki)"), q.url.clone())];
@@ -215,20 +351,21 @@ impl App {
                                     ui.label(RichText::new(format!("{g}: {c} ({v:+})")).color(self.con_color(lvl, &pal))).on_hover_text("Your guild faction, from your /outputfile faction export");
                                 }
                                 None => {
-                                    ui.label(RichText::new(format!("{g}: type /outputfile faction to see your standing")).small().color(pal.weak));
+                                    ui.label(RichText::new(format!("{g} · Faction unknown")).small().color(pal.weak))
+                                        .on_hover_text("Type /outputfile faction in game to show your guild standing.");
                                 }
                             }
                         }
                     }
                 });
                 self.note_line(ui, &q.id, 0.0);
-                crate::title_rule(ui, cc);
+
                 // what you get for it: small pictures, one wrapped line
                 let rewards: Vec<String> = if q.rewards.is_empty() { q.stages.last().and_then(|s| s.reward.clone()).into_iter().collect() } else { q.rewards.clone() };
-                if !rewards.is_empty() {
+                let show_rewards = |ui: &mut egui::Ui| {
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
-                        ui.label(RichText::new(if rewards.len() == 1 { "🎁 Reward" } else { "🎁 Rewards" }).strong().color(pal.reward));
+                        crate::heraldry::label(ui,RichText::new(if rewards.len() == 1 { "🎁 Reward" } else { "🎁 Rewards" }).strong().color(pal.reward));
                         for (i, r) in rewards.iter().enumerate() {
                             if i > 0 {
                                 ui.label(RichText::new("·").color(pal.weak));
@@ -237,57 +374,36 @@ impl App {
                             self.ent(ui, r, sources::Ent::Item, RichText::new(r).color(pal.item));
                         }
                     });
-                    ui.add_space(4.0);
+                };
+                if rewards.len()>3 {
+                    egui::CollapsingHeader::new(RichText::new(format!("Rewards ({})",rewards.len())).color(pal.reward))
+                        .id_salt(("quest-rewards",&q.id)).show(ui,show_rewards);
+                } else if !rewards.is_empty() {
+                    show_rewards(ui);
                 }
-                let (d, t) = self.qdata.counts(&q, &self.cl_progress);
-                let frac = if t == 0 { 0.0 } else { d as f32 / t as f32 };
-                ui.horizontal(|ui| {
-                    ui.add(egui::ProgressBar::new(frac).text(format!("{d}/{t} steps")).fill(cc.linear_multiply(0.8)).desired_width((ui.available_width() - 40.0).max(100.0)));
-                    ui.label(RichText::new("(?)").small().color(pal.accent)).on_hover_text("Steps tick themselves when you loot the item or it shows up in a scan; having a stage's reward completes that stage and everything before it. Built from the EQL wiki - verify in game.");
-                });
                 self.ui_quest_checks(ui, &pal, &q);
                 self.ui_combo(ui, &pal, &q.id);
                 self.ui_subquests(ui, &pal, &q);
                 self.ui_before(ui, &pal, &q);
-                    });
-                ui.add_space(6.0);
-                egui::ScrollArea::vertical().id_salt(("qsteps", self.qsel)).max_height(h - 110.0).auto_shrink([false; 2]).show(ui, |ui| {
-                    let first_open = q.stages.iter().enumerate().position(|(si, s)| (0..s.steps.len()).any(|ti| !self.cl_progress.is_done(&quests::step_id(&q.id, si, ti))));
+                ui.add_space(5.);
+                ui.separator();
+                ui.add_space(4.);
+                    let first_open = target.map(|(si,_)| si);
                     for (si, s) in q.stages.iter().enumerate() {
                         let sd = (0..s.steps.len()).filter(|&ti| self.cl_progress.is_done(&quests::step_id(&q.id, si, ti))).count();
-                        let reward = s.reward.as_ref().map(|r| format!("  ->  {r}")).unwrap_or_default();
+                        let reward = s.reward.as_ref().filter(|r| !r.trim().eq_ignore_ascii_case(s.name.trim())).map(|r| format!("  ·  {r}")).unwrap_or_default();
                         let fstat: Vec<(Option<bool>, String, String)> = s.factions.iter().map(|r| { let (m, t) = self.req_status(r); (m, t, r.text.clone()) }).collect();
                         let fmark = if fstat.iter().any(|f| f.0 == Some(false)) { "   ⚠ faction" } else if !fstat.is_empty() && fstat.iter().all(|f| f.0 == Some(true)) { "   faction ✔" } else if !fstat.is_empty() { "   faction?" } else { "" };
-                        let head = RichText::new(format!("{}. {}{}   {}/{}{fmark}", si + 1, s.name, reward, sd, s.steps.len()))
+                        ui.add_space(4.0);
+                        let current = if Some(si)==first_open && sd>0 {"  ·  In Progress"} else {""};
+                        let head = RichText::new(format!("{}. {}{}   {}/{}{current}{fmark}", si + 1, s.name, reward, sd, s.steps.len()))
                             .strong()
-                            .color(if sd == s.steps.len() { pal.good } else { pal.quest });
+                            .color(if sd == s.steps.len() { pal.good } else if Some(si)==first_open { pal.quest } else {ui.visuals().text_color()});
                         egui::CollapsingHeader::new(head)
                             .id_salt((&q.id, si))
+                            .open((reveal_step && Some(si) == first_open).then_some(true))
                             .default_open(Some(si) == first_open || (first_open.is_none() && si == 0))
                             .show(ui, |ui| {
-                                if let Some(r) = &s.reward {
-                                    ui.horizontal(|ui| {
-                                        crate::heraldry::label(ui, RichText::new("🎁 This stage gives").small().color(pal.weak));
-                                        self.item_icon(ui, r, 22.0);
-                                        self.ent(ui, r, sources::Ent::Item, RichText::new(r).color(pal.item));
-                                    });
-                                }
-                                if !s.guide.trim().is_empty() {
-                                    egui::CollapsingHeader::new(RichText::new("📖 How to do this stage (EQL wiki)").small().color(pal.accent))
-                                        .id_salt((&q.id, si, "guide"))
-                                        .default_open(false)
-                                        .show(ui, |ui| {
-                                            for line in s.guide.lines() {
-                                                let l = line.trim();
-                                                if l.is_empty() {
-                                                    ui.add_space(4.0);
-                                                    continue;
-                                                }
-                                                let txt = RichText::new(l).small();
-                                                ui.add(egui::Label::new(if l.starts_with('•') { txt } else { txt.color(ui.visuals().text_color()) }).wrap());
-                                            }
-                                        });
-                                }
                                 for (met, t, src) in &fstat {
                                     let col = match met { Some(true) => pal.good, Some(false) => pal.warn, None => pal.amber };
                                     let icon = match met { Some(true) => "✔", Some(false) => "⚠", None => "?" };
@@ -301,7 +417,28 @@ impl App {
                                     if st.kind == "turnin" {
                                         self.fetch_line(ui, &pal, &self.stage_fetches(&q, si));
                                     }
-                                    self.step_row(ui, &pal, &id, &st.kind, &st.text, st.zone.as_deref(), st.area.as_deref(), st.note.as_deref().unwrap_or(""), &st.way, st.way_note.as_deref(), &st.links, if st.kind == "collect" { st.item.as_deref().and_then(|i| self.lf_warn_for(i, self.cl_progress.is_done(&id))) } else { None }, None, (&st.kill_list(), st.kill_unnamed(), st.item.as_deref()), &mut toggles, &mut copied);
+                                    let current = target == Some((si,ti));
+                                    let frame = if current {
+                                        egui::Frame::none().fill(pal.item.gamma_multiply(0.075))
+                                            .stroke(egui::Stroke::new(1.0_f32,pal.item.gamma_multiply(0.65)))
+                                            .rounding(7.).inner_margin(egui::Margin::symmetric(11.,8.))
+                                    } else { egui::Frame::none() };
+                                    let row = frame.show(ui, |ui| {
+                                        ui.set_width(ui.available_width());
+                                        if current {
+                                            ui.horizontal_wrapped(|ui| {
+                                                ui.label(RichText::new(" CURRENT STEP ").strong().size(12.)
+                                                    .background_color(pal.item).color(nav::tab_ink(pal.item)));
+                                                ui.label(RichText::new(format!("{} of {}",ti+1,s.steps.len())).color(pal.weak));
+                                                let (key,open) = self.step_open(ui.ctx(), &id);
+                                                step_disclosure(ui, &pal, open, key);
+                                            });
+                                        }
+                                        self.step_row(current.then_some(st), ui, &pal, &id, &st.kind, &st.text, st.zone.as_deref(), st.area.as_deref(), st.note.as_deref().unwrap_or(""), &st.way, st.way_note.as_deref(), &st.links, if st.kind == "collect" { st.item.as_deref().and_then(|i| self.lf_warn_for(i, self.cl_progress.is_done(&id))) } else { None }, None, (&st.kill_list(), st.kill_unnamed(), st.item.as_deref()), &mut toggles, &mut copied);
+                                    });
+                                    if current && reveal_step {
+                                        ui.scroll_to_rect(row.response.rect, Some(egui::Align::Center));
+                                    }
                                     if let Some(w) = &st.warn {
                                         self.step_alert(ui, &pal, w, self.cl_progress.is_done(&id));
                                     }
@@ -315,6 +452,29 @@ impl App {
                                             });
                                         }
                                     }
+                                }
+                                if let Some(r) = &s.reward {
+                                    ui.horizontal_wrapped(|ui| {
+                                        crate::heraldry::label(ui, RichText::new("🎁 Stage Reward").small().color(pal.weak));
+                                        self.item_icon(ui, r, 22.0);
+                                        self.ent(ui, r, sources::Ent::Item, RichText::new(r).color(pal.item));
+                                    });
+                                }
+                                if !s.guide.trim().is_empty() {
+                                    egui::CollapsingHeader::new(RichText::new("📖 Stage Guide · EQL Wiki").small().color(pal.accent))
+                                        .id_salt((&q.id, si, "guide"))
+                                        .default_open(false)
+                                        .show(ui, |ui| {
+                                            for line in s.guide.lines() {
+                                                let l = line.trim();
+                                                if l.is_empty() {
+                                                    ui.add_space(4.0);
+                                                    continue;
+                                                }
+                                                let txt = RichText::new(l).small();
+                                                ui.add(egui::Label::new(if l.starts_with('•') { txt } else { txt.color(ui.visuals().text_color()) }).wrap());
+                                            }
+                                        });
                                 }
                             });
                     }
@@ -344,6 +504,7 @@ impl App {
 
     pub(crate) fn step_row(
         &self,
+        current: Option<&quests::Step>,
         ui: &mut egui::Ui,
         pal: &Palette,
         id: &str,
@@ -390,7 +551,10 @@ impl App {
                 "turnin" => pal.pink,
                 _ => pal.item,
             } };
-            ui.label(RichText::new(format!("{icon} {word}")).small().strong().color(bc)).icon_tip(&format!("{icon} {word}"));
+            let action = text.trim_start().to_ascii_lowercase();
+            if prefix.is_some() || killish || !["talk ", "get ", "collect ", "hand in ", "give ", "turn in "].iter().any(|v| action.starts_with(v)) {
+                crate::heraldry::label(ui, RichText::new(format!("{icon} {word}")).small().strong().color(bc));
+            }
             if kind == "collect" {
                 if let Some(it) = kill.2 {
                     self.item_icon(ui, it, 20.0);
@@ -409,17 +573,17 @@ impl App {
             let done = mark.done;
             let weak = pal.weak;
             let style = |s: &str| {
-                let t = RichText::new(s).strong();
+                let t = if current.is_some() { RichText::new(s).strong().size(16.) } else { RichText::new(s) };
                 if done { t.strikethrough().color(weak) } else { t }
             };
             if let Some(tr) = self.linked_text_r(ui, &text.replace('→', "->"), style, pal.teal) {
                 self.step_text_menu(tr, id, text, kill.2, zone, kill.0, links);
             }
             let sub = area.map(|a| format!(" · {a}")).unwrap_or_default();
-            if let Some(z) = zone {
+            if let Some(z) = zone.filter(|_|current.is_none()) {
                 let zt = RichText::new(if here { format!("📍 {z}{sub} (you are here)") } else { format!("{z}{sub}") }).small();
                 self.ent(ui, z, sources::Ent::Zone, if here { zt.strong().color(pal.reward) } else { zt.color(pal.teal) });
-            } else if let Some(a) = area {
+            } else if let Some(a) = area.filter(|_|current.is_none()) {
                 ui.label(RichText::new(a).small().color(pal.teal));
             }
             if mark.done && mark.auto && !mark.why.is_empty() {
@@ -435,15 +599,17 @@ impl App {
                 let soft = w.starts_with("✔");
                 ui.label(RichText::new(w).small().strong().color(if soft { pal.amber } else { pal.warn }));
             }
-            // the how-to under the step folds away: one line per step unless you open it
-            let tip = if open { "Hide this step's details" } else { "Show how to do this step: where to go, /way buttons, what to kill" };
-            if ui.add(egui::Button::new(RichText::new(if open { "⏷ hide details" } else { "⏵ details" }).small().color(pal.accent)).frame(false)).on_hover_text(tip).clicked() {
-                ui.ctx().data_mut(|d| d.insert_temp(open_key, !open));
+            if current.is_none() {
+                step_disclosure(ui, pal, open, open_key);
             }
         });
+        if let Some(st) = current {
+            self.step_destination(ui, pal, st, copied);
+        }
         if !open {
             // your own note stays visible
             self.note_line(ui, id, 30.0);
+            if current.is_some() { return; }
             ui.add_space(2.0);
             let r = ui.available_rect_before_wrap();
             ui.painter().line_segment([egui::pos2(r.left() + 30.0, r.top()), egui::pos2(r.right() - 10.0, r.top())], egui::Stroke::new(1.0_f32, pal.weak.linear_multiply(0.25)));
@@ -468,7 +634,7 @@ impl App {
                 let weak = pal.weak;
                 self.linked_text(ui, note, |s| RichText::new(s).small().color(weak), pal.teal);
             }
-            way_button(ui, pal, way, way_note, copied);
+            if current.is_none() || way.is_some() { way_button(ui, pal, way, way_note, copied); }
             link_buttons(ui, pal, links, way.is_none());
             // nothing to look up in this step (a talk, a hand-in, a note): link the quest's own page
             let named = links.iter().any(|(l, _)| l.rfind(" (").is_some()) || !kill.0.is_empty() || (kind == "collect" && kill.2.is_some());
@@ -722,7 +888,7 @@ impl App {
                         } else {
                             None
                         };
-                        self.step_row(ui, &pal, &st.id, &st.kind, &st.text, zone, st.area.as_deref(), &st.note, &st.way, st.way_note.as_deref(), &st.links, warn, Some((prefix, col)), (&st.kills, st.kill_unnamed, st.item.as_deref()), &mut toggles, &mut copied);
+                        self.step_row(None, ui, &pal, &st.id, &st.kind, &st.text, zone, st.area.as_deref(), &st.note, &st.way, st.way_note.as_deref(), &st.links, warn, Some((prefix, col)), (&st.kills, st.kill_unnamed, st.item.as_deref()), &mut toggles, &mut copied);
                         if let Some(w) = &st.alert {
                             self.step_alert(ui, &pal, w, self.cl_progress.is_done(&st.id));
                         }

@@ -147,6 +147,9 @@ pub struct Kill {
     /// true = you marked it by hand
     #[serde(default)]
     pub manual: bool,
+    /// found in the log, but you unticked it: kept so reading the log again doesn't bring it back
+    #[serde(default)]
+    pub off: bool,
     /// "Solo" / "Multiplayer" / "Instance" (EQL raid instances, started at a voidling or an instance door), None = open world
     #[serde(default)]
     pub mode: Option<String>,
@@ -215,7 +218,67 @@ pub struct Store {
     pub announced_bonus: Vec<(String, i64)>,
 }
 
+/// Who says a boss is locked on a difficulty this week.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Debug)]
+pub enum Tick {
+    Open,
+    /// your log has the kill, but you unticked it
+    Unticked,
+    /// you marked it
+    You,
+    Log,
+}
+
 impl Store {
+    /// The kills that count (not the ones you unticked).
+    pub fn live(&self) -> impl Iterator<Item = &Kill> {
+        self.kills.iter().filter(|k| !k.off)
+    }
+
+    /// Each boss's state per difficulty since `reset`.
+    fn ticks(&self, reset: i64) -> std::collections::HashMap<String, [Tick; 5]> {
+        let mut m = std::collections::HashMap::new();
+        for k in self.kills.iter().filter(|k| k.at >= reset) {
+            let t = &mut m.entry(mob_key(&k.boss)).or_insert([Tick::Open; 5])[kill_diff(k) as usize];
+            let new = if k.off { Tick::Unticked } else if k.manual { Tick::You } else { Tick::Log };
+            if new as u8 > *t as u8 {
+                *t = new;
+            }
+        }
+        m
+    }
+
+    /// Click on a boss's difficulty. Ticked: your own mark is removed, a kill from the log is only
+    /// switched off. Not ticked: the log's kill comes back if there was one, else it's your mark.
+    fn toggle(&mut self, boss: &str, group: &str, diff: u8, reset: i64, now: i64) {
+        let key = mob_key(boss);
+        let here = |k: &Kill| k.at >= reset && kill_diff(k) == diff && mob_key(&k.boss) == key;
+        if self.live().any(here) {
+            self.kills.retain(|k| !(k.manual && here(k)));
+            self.kills.iter_mut().filter(|k| here(k)).for_each(|k| k.off = true);
+        } else if self.kills.iter().any(here) {
+            self.kills.iter_mut().filter(|k| here(k)).for_each(|k| k.off = false);
+        } else {
+            self.kills.push(Kill { boss: boss.into(), group: group.into(), diff: Some(diff), at: now, manual: true, off: false, mode: None });
+        }
+    }
+
+    /// A kill read from the log. None = already had it; else whether it's the first this week on
+    /// its difficulty. It takes the place of your own mark for the same lockout.
+    fn add_logged(&mut self, kill: Kill) -> Option<bool> {
+        let key = mob_key(&kill.boss);
+        if self.kills.iter().any(|x| !x.manual && mob_key(&x.boss) == key && (x.at - kill.at).abs() < 300) {
+            return None;
+        }
+        let next = weekly_reset_after(kill.at);
+        let week = next - 7 * 86400..next;
+        let same = |x: &Kill| mob_key(&x.boss) == key && kill_diff(x) == kill_diff(&kill) && week.contains(&x.at);
+        let first = !self.live().any(same);
+        self.kills.retain(|x| !(x.manual && same(x)));
+        self.kills.push(kill);
+        Some(first)
+    }
+
     fn path() -> PathBuf {
         app_dir().join("eql_lockouts.json")
     }
@@ -374,11 +437,8 @@ impl App {
         if let Some(v) = victim {
             let k = mob_key(&v);
             if let Some(b) = self.raid_list().into_iter().find(|b| mob_key(&b.name) == k) {
-                if self.lockouts.kills.iter().any(|x| mob_key(&x.boss) == k && (x.at - at).abs() < 300) {
-                    return;
-                }
-                let first = !self.lockouts.kills.iter().any(|x| mob_key(&x.boss) == k && x.diff == self.zone_diff && x.at >= weekly_reset_after(at) - 7 * 86400);
-                self.lockouts.kills.push(Kill { boss: b.name.clone(), group: b.group.clone(), diff: self.zone_diff, at, manual: false, mode: self.zone_mode.clone() });
+                let kill = Kill { boss: b.name.clone(), group: b.group.clone(), diff: self.zone_diff, at, manual: false, off: false, mode: self.zone_mode.clone() };
+                let Some(first) = self.lockouts.add_logged(kill) else { return };
                 self.lockouts.save();
                 let next = weekly_reset_after(at);
                 if self.backfill {
@@ -411,7 +471,7 @@ impl App {
         let now = history::now_secs();
         let last_reset = weekly_reset_after(now) - 7 * 86400;
         if self.lockouts.announced_reset < last_reset {
-            let had = self.lockouts.kills.iter().any(|k| k.at < last_reset && k.at > last_reset - 7 * 86400);
+            let had = self.lockouts.live().any(|k| k.at < last_reset && k.at > last_reset - 7 * 86400);
             self.lockouts.announced_reset = last_reset;
             self.lockouts.save();
             if had && now - last_reset < 7 * 86400 {
@@ -422,7 +482,7 @@ impl App {
             return;
         }
         let mut ready: Vec<(String, i64)> = Vec::new();
-        for k in &self.lockouts.kills {
+        for k in self.lockouts.live() {
             let r = self.bonus_ready(k.at);
             if r <= now && now - r < 6 * HOUR && k.at >= last_reset && !self.lockouts.announced_bonus.contains(&(k.boss.clone(), k.at)) {
                 ready.push((k.boss.clone(), k.at));
@@ -438,17 +498,6 @@ impl App {
             self.lockouts.save();
             self.toast(ToastKind::Info, "⏳", "Bonus loot is ready again".into(), vec![names.join(", ")]);
         }
-    }
-
-    /// (killed this week, total) for a raid group, and the bosses left.
-    /// Difficulties a boss is locked on this week.
-    pub(crate) fn locked_diffs(&self, boss: &str) -> Vec<u8> {
-        let last_reset = weekly_reset_after(history::now_secs()) - 7 * 86400;
-        let k = mob_key(boss);
-        let mut v: Vec<u8> = self.lockouts.kills.iter().filter(|x| mob_key(&x.boss) == k && x.at >= last_reset).map(kill_diff).collect();
-        v.sort();
-        v.dedup();
-        v
     }
 
     /// Raids started but not finished this week, per difficulty: (raid, difficulty, bosses left).
@@ -478,7 +527,7 @@ impl App {
         let mut left = Vec::new();
         for b in self.raid_list().into_iter().filter(|b| b.group == group && !later_era(&b.era)) {
             let k = mob_key(&b.name);
-            if self.lockouts.kills.iter().any(|x| mob_key(&x.boss) == k && x.at >= last_reset && (diff.is_none() || Some(kill_diff(x)) == diff)) {
+            if self.lockouts.live().any(|x| mob_key(&x.boss) == k && x.at >= last_reset && (diff.is_none() || Some(kill_diff(x)) == diff)) {
                 done.push(b.name);
             } else {
                 left.push(b.name);
@@ -492,204 +541,275 @@ impl App {
         let next = weekly_reset_after(now);
         let last_reset = next - 7 * 86400;
         let mut save = false;
-        egui::ScrollArea::vertical().id_salt("lockouts").auto_shrink([false, false]).show(ui, |ui| {
+        let key = ui.id().with("weekly_raids");
+        let (mut page, mut filter, mut query) = ui.data_mut(|d| d.get_temp::<(usize, usize, String)>(key)).unwrap_or_default();
+        let mut active: Vec<(usize, Kill)> = self.lockouts.kills.iter().cloned().enumerate().filter(|(_, k)| !k.off && k.at >= last_reset).collect();
+        active.sort_by_key(|(_, k)| -k.at);
+        let ready = active.iter().filter(|(_, k)| self.bonus_ready(k.at) <= now).count();
+        let pill = |ui: &mut egui::Ui, title: &str, on: bool, col: Color32| {
+            let ink = if on { crate::nav::tab_ink(col) } else { ui.visuals().text_color() };
+            ui.add(egui::Button::new(RichText::new(title).color(ink).strong())
+                .fill(if on { col } else { pal.header_bg }).rounding(7.0)
+                .min_size(egui::vec2(0., 27.))).clicked()
+        };
+        ui.horizontal_wrapped(|ui| {
+            for (i, label) in ["Raid Targets", &format!("Kill Log ({})", active.len()), "Instances", "Options"].iter().enumerate() {
+                if pill(ui, label, i == page, pal.item) { page = i; }
+            }
+            ui.label(RichText::new(format!("Reset in {}", dur(next - now))).color(pal.violet))
+                .on_hover_text("Tuesdays at 8 AM Pacific");
+            if ready > 0 && ui.button(RichText::new(format!("Bonus Ready ({ready})")).color(pal.good)).clicked() { page = 1; }
+        });
+        ui.separator();
+        if page == 0 {
+            let mut pick = self.settings.lo_diff.filter(|d| *d <= 4);
             ui.horizontal_wrapped(|ui| {
-                crate::heraldry::label(ui, RichText::new(format!("⏳ Weekly raid reset in {}", dur(next - now))).strong().size(18.0).color(pal.reward));
-                ui.label(RichText::new("(Tuesdays 8 AM Pacific)").color(pal.weak));
-            });
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("Bonus loot after a locked kill:").small());
-                if ui.radio(!self.settings.bonus_daily, "every 18 hours (EQL wiki)").clicked() {
-                    self.settings.bonus_daily = false;
-                    save = true;
-                }
-                if ui.radio(self.settings.bonus_daily, "daily at 8 AM Pacific (some guides)").clicked() {
-                    self.settings.bonus_daily = true;
-                    save = true;
-                }
-                save |= ui.checkbox(&mut self.settings.bonus_alerts, "tell me when bonus loot is ready").changed();
-            });
-            if crate::heraldry::button(ui, "📜 Read this week from my log").on_hover_text("Finds raid kills, instances and lockout messages from the last 8 days in your log files").clicked() {
-                let n = self.backfill_lockouts();
-                self.status = format!("Read {n} lockout-related line(s) from your logs.");
-            }
-            ui.label(RichText::new("Each raid has a weekly lockout per difficulty (shared by solo and group versions). The first kill each week gives full loot; after that a kill gives one bonus piece. Kills are picked up from your log; mark anything the log missed by hand.").small().color(pal.weak));
-            ui.separator();
-
-            // ---- active lockouts
-            let mut active: Vec<(usize, Kill)> = self.lockouts.kills.iter().cloned().enumerate().filter(|(_, k)| k.at >= last_reset).collect();
-            active.sort_by_key(|(_, k)| -k.at);
-            ui.label(RichText::new(format!("🔒 Locked this week ({})", active.len())).strong().color(pal.amber));
-            if active.is_empty() {
-                ui.label(RichText::new("No raid kills this week.").color(pal.weak));
-            }
-            let mut remove: Option<usize> = None;
-            for (i, k) in &active {
-                let br = self.bonus_ready(k.at);
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(&k.boss).strong());
-                    ui.label(RichText::new(format!("{} · {}{}", k.group, format!("difficulty {}", diff_label(kill_diff(k))), k.mode.as_ref().map(|m| format!(" · {m}")).unwrap_or_default())).small().color(pal.weak));
-                    ui.label(RichText::new(format!("killed {}", ago(k.at))).small().color(pal.weak));
-                    if br <= now {
-                        crate::heraldry::label(ui, RichText::new("✔ bonus loot ready").small().strong().color(pal.good));
-                    } else {
-                        ui.label(RichText::new(format!("bonus loot in {}", dur(br - now))).small().color(pal.amber));
-                    }
-                    if k.manual {
-                        ui.label(RichText::new("(marked by hand)").small().color(pal.weak));
-                    }
-                    if ui.small_button("✖").on_hover_text("Remove this kill").clicked() {
-                        remove = Some(*i);
-                    }
-                });
-            }
-            if let Some(i) = remove {
-                self.lockouts.kills.remove(i);
-                self.lockouts.save();
-            }
-            ui.add_space(8.0);
-
-            // ---- every raid: what's left this week, per difficulty
-            ui.horizontal_wrapped(|ui| {
-                crate::heraldry::label(ui, RichText::new("🗡 Raids this week").strong().color(pal.teal));
-                ui.add_space(10.0);
-                ui.label(RichText::new("Difficulty:").small());
-                let mut pick = self.settings.lo_diff;
-                if ui.selectable_label(pick.is_none(), "All").clicked() {
-                    pick = None;
-                }
-                for d in 0..=4u8 {
-                    if ui.selectable_label(pick == Some(d), diff_label(d)).clicked() {
-                        pick = Some(d);
-                    }
-                }
-                if pick != self.settings.lo_diff {
-                    self.settings.lo_diff = pick;
-                    save = true;
+                egui::ComboBox::from_id_salt("raid_tier")
+                    .selected_text(pick.map(diff_label).unwrap_or_else(|| "All Difficulties".into()))
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut pick, None, "All Difficulties");
+                        for d in 0..=4 { ui.selectable_value(&mut pick, Some(d), diff_label(d)); }
+                    });
+                ui.add(egui::TextEdit::singleline(&mut query).desired_width(205.).hint_text("Find a boss or raid"));
+                if !query.is_empty() && ui.small_button("Clear").clicked() { query.clear(); }
+                if ui.button("Scan Logs").on_hover_text("Read the last eight days for missing kills, instances and lockout messages").clicked() {
+                    let n = self.backfill_lockouts();
+                    self.status = format!("Read {n} lockout-related line(s) from your logs.");
                 }
             });
-            ui.label(RichText::new("Each boss shows its five difficulties: 🔒 = killed there this week. Click an open one to mark a kill the log missed.").small().color(pal.weak));
-            let show = self.settings.lo_diff;
-            let all = self.raid_list();
-            let n_later = all.iter().filter(|b| later_era(&b.era)).count();
-            if n_later > 0 {
-                save |= ui.checkbox(&mut self.settings.lo_later, format!("Show {n_later} raid bosses from expansions EQL doesn't have yet")).changed();
-            }
-            let list: Vec<RaidBoss> = all.into_iter().filter(|b| self.settings.lo_later || !later_era(&b.era)).collect();
-            let mut groups: Vec<(String, String)> = Vec::new();
-            for b in &list {
-                if !groups.iter().any(|g| g.1 == b.group) {
-                    groups.push((b.era.clone(), b.group.clone()));
+            if pick != self.settings.lo_diff { self.settings.lo_diff = pick; save = true; }
+            let search = query.trim().to_lowercase();
+            let ticks = self.lockouts.ticks(last_reset);
+            let tick = |b: &RaidBoss| ticks.get(&mob_key(&b.name)).copied().unwrap_or([Tick::Open; 5]);
+            let scope = pick.map_or(31u8, |d| 1 << d);
+            let mut list: Vec<_> = self.raid_list().into_iter()
+                .filter(|b| self.settings.lo_later || !later_era(&b.era))
+                .filter(|b| search.is_empty() || b.name.to_lowercase().contains(&search) || b.group.to_lowercase().contains(&search))
+                .map(|b| {
+                    let mask = tick(&b).iter().enumerate().filter(|(_, t)| **t >= Tick::You).fold(0u8, |m, (d, _)| m | 1 << d) & scope;
+                    (b, mask)
+                }).collect();
+            // Keep the wiki's raid and boss order within each expansion.
+            list.sort_by_key(|(b, _)| {
+                let era = b.era.to_ascii_lowercase();
+                if era.contains("kunark") { 0 } else if era.contains("classic") { 1 } else { 2 }
+            });
+            let total = list.len();
+            let done = list.iter().filter(|(_, m)| *m != 0).count();
+            ui.add_space(4.);
+            ui.horizontal_wrapped(|ui| {
+                for (i, (label, n, col)) in [("All", total, pal.violet), ("Remaining", total-done, pal.amber), ("Killed", done, pal.good)].into_iter().enumerate() {
+                    if pill(ui, &format!("{label}  {n}"), filter == i, col) { filter = i; }
                 }
-            }
-            let mut era = String::new();
-            let mut mark: Option<(RaidBoss, u8)> = None;
-            for (e, g) in &groups {
-                if *e != era {
-                    era = e.clone();
-                    ui.label(RichText::new(&era).small().strong().color(pal.violet));
+                ui.label(RichText::new(if pick.is_none() { "Killed on any difficulty this week" } else { "This week on the selected difficulty" }).small().color(pal.weak));
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 5.;
+                for (col, text) in [(pal.good, "From your log"), (pal.violet, "Marked by you")] {
+                    let (r, _) = ui.allocate_exact_size(egui::vec2(12., 12.), egui::Sense::hover());
+                    ui.painter().rect_filled(r, 3., col);
+                    ui.label(RichText::new(text).small());
+                    ui.add_space(6.);
                 }
-                let total = list.iter().filter(|b| &b.group == g).count();
-                let head = match show {
-                    Some(d) => {
-                        let (done, _) = self.raid_progress(g, Some(d));
-                        (format!("{g}  {}/{total} on {}", done.len(), diff_label(d)), done.len())
+                ui.label(RichText::new("Click a difficulty to turn it on or off").small().color(pal.weak));
+            });
+            ui.add_space(3.);
+            ui.add(egui::ProgressBar::new(done as f32 / total.max(1) as f32).fill(pal.good).desired_height(4.));
+            ui.add_space(4.);
+            let mut mark = None;
+            egui::ScrollArea::vertical().id_salt(("targets", filter, pick, &search)).auto_shrink([false,false]).show(ui, |ui| {
+                let mut era = String::new();
+                let mut rows = list.as_slice();
+                while let Some((first, _)) = rows.first() {
+                    let n = rows.iter().take_while(|(b,_)| b.era == first.era && b.group == first.group).count();
+                    let group = &rows[..n];
+                    rows = &rows[n..];
+                    let count = group.iter().filter(|(_, m)| *m != 0).count();
+                    if (filter == 1 && count == n) || (filter == 2 && count == 0) { continue; }
+                    if era != first.era {
+                        era.clone_from(&first.era);
+                        ui.label(RichText::new(era.to_uppercase()).small().strong().color(pal.violet));
                     }
-                    None => {
-                        // per difficulty, only the ones with kills
-                        let parts: Vec<String> = (0..=4u8)
-                            .filter_map(|d| {
-                                let n = self.raid_progress(g, Some(d)).0.len();
-                                (n > 0).then(|| format!("D{d} {n}/{total}"))
-                            })
-                            .collect();
-                        let any = parts.len();
-                        (if parts.is_empty() { format!("{g}  0/{total}") } else { format!("{g}  {}", parts.join(" · ")) }, any)
-                    }
-                };
-                let col = if head.1 == 0 { pal.weak } else { pal.amber };
-                egui::CollapsingHeader::new(RichText::new(head.0).color(col)).id_salt(("raid", g)).show(ui, |ui| {
-                    for b in list.iter().filter(|b| &b.group == g) {
-                        let locked = self.locked_diffs(&b.name);
-                        let killed = match show {
-                            Some(d) => locked.contains(&d),
-                            None => !locked.is_empty(),
-                        };
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 3.0;
-                            for d in 0..=4u8 {
-                                if show.is_some() && show != Some(d) {
-                                    continue;
-                                }
-                                let on = locked.contains(&d);
-                                let chip = egui::Button::new(RichText::new(format!("{}{d}", if on { "🔒" } else { "" })).small().color(if on { Color32::from_rgb(20, 20, 26) } else { pal.weak }))
-                                    .fill(if on { pal.amber } else { Color32::TRANSPARENT })
-                                    .stroke(egui::Stroke::new(1.0_f32, if on { pal.amber } else { pal.weak.linear_multiply(0.5) }))
-                                    .min_size(egui::vec2(26.0, 18.0));
-                                let tip = if on { format!("{} - locked on difficulty {} this week", b.name, diff_label(d)) } else { format!("Not killed on difficulty {} this week - click to mark a kill the log missed", diff_label(d)) };
-                                if ui.add(chip).on_hover_text(tip).clicked() && !on {
-                                    mark = Some((b.clone(), d));
+                    let group_id = key.with((&first.era, &first.group, filter, !search.is_empty()));
+                    let mut closed = ui.data_mut(|d| d.get_temp::<bool>(group_id)).unwrap_or_default();
+                    egui::Frame::none().fill(pal.header_bg).rounding(6.).inner_margin(5.).show(ui, |ui| {
+                        ui.set_min_width(ui.available_width());
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.add(egui::Button::new(RichText::new(format!("{}  {}", if closed { "+" } else { "−" }, first.group)).strong().color(pal.item)).frame(false)).clicked() {
+                                closed = !closed;
+                                ui.data_mut(|d| d.insert_temp(group_id, closed));
+                            }
+                            ui.label(RichText::new(format!("{count}/{n} killed")).small().color(if count == n { pal.good } else { pal.weak }));
+                            if pick.is_none() && n > 1 {
+                                for d in 0..5 {
+                                    let cleared = group.iter().filter(|(_, m)| m & (1 << d) != 0).count();
+                                    if cleared > 0 { ui.label(RichText::new(format!("D{d}  {cleared}/{n}")).small().color(pal.good)); }
                                 }
                             }
-                            ui.spacing_mut().item_spacing.x = 6.0;
-                            self.ent(ui, &b.name, sources::Ent::Npc, RichText::new(&b.name).color(if killed { pal.weak } else { ui.visuals().text_color() }));
-                            if !b.note.is_empty() {
-                                let weak = pal.weak;
-                                self.linked_text(ui, &b.note, |s| RichText::new(s).small().color(weak), pal.teal);
+                        });
+                    });
+                    if closed { continue; }
+                    for (boss, mask) in group {
+                        let killed = *mask != 0;
+                        if (filter == 1 && killed) || (filter == 2 && !killed) { continue; }
+                        let ticks = tick(boss);
+                        let logged = (0..5).any(|d| scope & (1 << d) != 0 && ticks[d] == Tick::Log);
+                        let color = if logged { pal.good } else if killed { pal.violet } else { pal.amber };
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing.x = 4.;
+                            let (rect, _) = ui.allocate_exact_size(egui::vec2(75.,24.), egui::Sense::hover());
+                            ui.painter().rect_filled(rect, 5., color.linear_multiply(0.065));
+                            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, if killed { "Killed" } else { "Open" }, egui::FontId::proportional(14.), color);
+                            let room = ui.available_size_before_wrap().x;
+                            let chips = if pick.is_some() { 54. } else { 224. };
+                            let name_width = if room >= chips + 155. { room - chips - 14. } else { room.max(110.) };
+                            ui.allocate_ui_with_layout(egui::vec2(name_width, 24.), egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true), |ui| {
+                                ui.set_min_width(name_width);
+                                self.ent(ui, &boss.name, sources::Ent::Npc, RichText::new(&boss.name).strong());
+                                if !boss.note.is_empty() {
+                                    self.linked_text(ui, &boss.note, |s| RichText::new(s).small().color(pal.weak), pal.teal);
+                                }
+                            });
+                            ui.allocate_ui_with_layout(egui::vec2(chips - 5., 24.), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                for d in 0..=4u8 {
+                                    if scope & (1 << d) == 0 { continue; }
+                                    let t = ticks[d as usize];
+                                    let on = t >= Tick::You;
+                                    let fill = if t == Tick::You { pal.violet } else { pal.good };
+                                    let chip = egui::Button::new(RichText::new(format!("D{d}")).size(13.).color(if on { crate::nav::tab_ink(fill) } else { pal.weak }))
+                                        .fill(if on { fill } else { Color32::TRANSPARENT })
+                                        .stroke(egui::Stroke::new(1.0_f32, if on { fill } else { pal.weak.linear_multiply(0.38) }))
+                                        .min_size(egui::vec2(31.,24.));
+                                    let tip = match t {
+                                        Tick::Log => "Killed this week, from your log. Click to untick it.",
+                                        Tick::You => "You marked this as killed. Click to untick it.",
+                                        Tick::Unticked => "Your log has a kill here, but you unticked it. Click to bring it back.",
+                                        Tick::Open => "No kill recorded this week. Click to mark as killed.",
+                                    };
+                                    if ui.add(chip).on_hover_text(format!("{} · {}\n{tip}", boss.name, diff_label(d))).clicked() {
+                                        mark = Some((boss.clone(), d));
+                                    }
+                                }
+                            });
+                        });
+                    }
+                    ui.add_space(5.);
+                }
+                if era.is_empty() {
+                    ui.label(if total == 0 { "No matching raid targets." } else if filter == 1 { "All matching targets killed this week." } else { "No matching kills recorded this week." });
+                }
+            });
+            if let Some((b, d)) = mark {
+                self.lockouts.toggle(&b.name, &b.group, d, last_reset, now);
+                self.lockouts.save();
+            }
+        } else {
+            egui::ScrollArea::vertical().id_salt(("lockouts",page)).auto_shrink([false,false]).show(ui, |ui| {
+                if page == 3 {
+                    save |= ui.checkbox(&mut self.settings.lo_later, "Include bosses from unreleased expansions").changed();
+                    ui.label("Click a difficulty on Raid Targets to record a missed kill, or to untick one that's wrong.");
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new("Bonus loot after a locked kill:").small());
+                        if ui.radio(!self.settings.bonus_daily, "every 18 hours (EQL wiki)").clicked() {
+                            self.settings.bonus_daily = false;
+                            save = true;
+                        }
+                        if ui.radio(self.settings.bonus_daily, "daily at 8 AM Pacific (some guides)").clicked() {
+                            self.settings.bonus_daily = true;
+                            save = true;
+                        }
+                        save |= ui.checkbox(&mut self.settings.bonus_alerts, "tell me when bonus loot is ready").changed();
+                    });
+                    if crate::heraldry::button(ui, "📜 Read this week from my log").on_hover_text("Finds raid kills, instances and lockout messages from the last 8 days in your log files").clicked() {
+                        let n = self.backfill_lockouts();
+                        self.status = format!("Read {n} lockout-related line(s) from your logs.");
+                    }
+                    ui.label(RichText::new("Each raid has a weekly lockout per difficulty (shared by solo and group versions). The first kill each week gives full loot; after that a kill gives one bonus piece. Kills are picked up from your log; mark anything the log missed by hand.").small().color(pal.weak));
+                    ui.separator();
+
+                    // ---- messages we've seen
+                    if !self.lockouts.messages.is_empty() {
+                        egui::CollapsingHeader::new(RichText::new(format!("Lockout messages from your log ({})", self.lockouts.messages.len())).small()).id_salt("lo_msgs").show(ui, |ui| {
+                            for (t, m) in self.lockouts.messages.iter().rev().take(20) {
+                                ui.label(RichText::new(format!("{}  {m}", ago(*t))).small().monospace());
                             }
                         });
                     }
-                });
-            }
-            if let Some((b, d)) = mark {
-                self.lockouts.kills.push(Kill { boss: b.name, group: b.group, diff: Some(d), at: now, manual: true, mode: self.zone_mode.clone() });
-                self.lockouts.save();
-            }
-            ui.add_space(8.0);
+                } else if page == 1 {
+                    ui.label(RichText::new(format!("🔒 Locked this week ({})", active.len())).strong().color(pal.amber));
+                    if active.is_empty() {
+                        ui.label(RichText::new("No raid kills this week.").color(pal.weak));
+                    }
+                    let mut remove: Option<usize> = None;
+                    for (i, k) in &active {
+                        let br = self.bonus_ready(k.at);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(RichText::new(&k.boss).strong());
+                            ui.label(RichText::new(format!("{} · {}{}", k.group, format!("difficulty {}", diff_label(kill_diff(k))), k.mode.as_ref().map(|m| format!(" · {m}")).unwrap_or_default())).small().color(pal.weak));
+                            ui.label(RichText::new(format!("killed {}", ago(k.at))).small().color(pal.weak));
+                            if br <= now {
+                                crate::heraldry::label(ui, RichText::new("✔ bonus loot ready").small().strong().color(pal.good));
+                            } else {
+                                ui.label(RichText::new(format!("bonus loot in {}", dur(br - now))).small().color(pal.amber));
+                            }
+                            if k.manual {
+                                ui.label(RichText::new("marked by you").small().color(pal.violet));
+                            }
+                            if ui.small_button("✖").on_hover_text("Remove this kill (one from your log can be brought back on Raid Targets)").clicked() {
+                                remove = Some(*i);
+                            }
+                        });
+                    }
+                    if let Some(i) = remove {
+                        // one from the log is only switched off, or the next scan would bring it back
+                        if self.lockouts.kills[i].manual {
+                            self.lockouts.kills.remove(i);
+                        } else {
+                            self.lockouts.kills[i].off = true;
+                        }
+                        self.lockouts.save();
+                    }
+                    ui.add_space(8.0);
 
-            // ---- personal instances
-            crate::heraldry::label(ui, RichText::new("🏠 Personal instances (last 24 hours)").strong().color(pal.teal));
-            let recent: Vec<Instance> = self.lockouts.instances.iter().filter(|i| now - i.at < 86400).cloned().collect();
-            if recent.is_empty() {
-                ui.label(RichText::new("None created in the last day.").color(pal.weak));
-            }
-            for i in recent.iter().rev() {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(&i.zone).strong());
-                    ui.label(RichText::new(format!("created {}", ago(i.at))).small().color(pal.weak));
-                    if i.raid {
-                        ui.label(RichText::new("raid instance - no charge").small().color(pal.violet));
-                    } else if i.refunded {
-                        ui.label(RichText::new("charge refunded").small().color(pal.good));
+                } else {
+                    // ---- personal instances
+                    crate::heraldry::label(ui, RichText::new("🏠 Personal instances (last 24 hours)").strong().color(pal.teal));
+                    let recent: Vec<Instance> = self.lockouts.instances.iter().filter(|i| now - i.at < 86400).cloned().collect();
+                    if recent.is_empty() {
+                        ui.label(RichText::new("None created in the last day.").color(pal.weak));
                     }
-                    let end = i.at + HOUR;
-                    if end > now {
-                        ui.label(RichText::new(format!("1-hour instance timer: {} left", dur(end - now))).small().color(pal.amber));
+                    for i in recent.iter().rev() {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(RichText::new(&i.zone).strong());
+                            ui.label(RichText::new(format!("created {}", ago(i.at))).small().color(pal.weak));
+                            if i.raid {
+                                ui.label(RichText::new("raid instance - no charge").small().color(pal.violet));
+                            } else if i.refunded {
+                                ui.label(RichText::new("charge refunded").small().color(pal.good));
+                            }
+                            let end = i.at + HOUR;
+                            if end > now {
+                                ui.label(RichText::new(format!("1-hour instance timer: {} left", dur(end - now))).small().color(pal.amber));
+                            }
+                        });
                     }
-                });
-            }
-            let today = recent.iter().filter(|i| i.used_charge()).count();
-            let free = recent.len() - today;
-            ui.label(
-                RichText::new(format!(
-                    "{today} charge{} used in 24 hours{} (you earn 1 per hour played, up to 2 stored). Raid instances don't use a charge, and finishing a Dungeon Crawl refunds it.",
-                    if today == 1 { "" } else { "s" },
-                    if free > 0 { format!(", {free} instance{} free", if free == 1 { "" } else { "s" }) } else { String::new() }
-                ))
-                .small()
-                .color(pal.weak),
-            );
-            ui.add_space(8.0);
+                    let today = recent.iter().filter(|i| i.used_charge()).count();
+                    let free = recent.len() - today;
+                    ui.label(
+                        RichText::new(format!(
+                            "{today} charge{} used in 24 hours{} (you earn 1 per hour played, up to 2 stored). Raid instances don't use a charge, and finishing a Dungeon Crawl refunds it.",
+                            if today == 1 { "" } else { "s" },
+                            if free > 0 { format!(", {free} instance{} free", if free == 1 { "" } else { "s" }) } else { String::new() }
+                        ))
+                        .small()
+                        .color(pal.weak),
+                    );
+                    ui.add_space(8.0);
 
-            // ---- messages we've seen
-            if !self.lockouts.messages.is_empty() {
-                egui::CollapsingHeader::new(RichText::new(format!("Lockout messages from your log ({})", self.lockouts.messages.len())).small()).id_salt("lo_msgs").show(ui, |ui| {
-                    for (t, m) in self.lockouts.messages.iter().rev().take(20) {
-                        ui.label(RichText::new(format!("{}  {m}", ago(*t))).small().monospace());
-                    }
-                });
-            }
-        });
+                }
+            });
+        }
+        ui.data_mut(|d| d.insert_temp(key, (page,filter,query)));
         if save {
             self.save_settings();
         }
@@ -816,6 +936,44 @@ impl App {
 #[cfg(test)]
 mod charge_tests {
     use super::*;
+
+    #[test]
+    fn lockouts_toggle_both_ways() {
+        let now = 1_797_300_000;
+        let reset = weekly_reset_after(now) - 7 * 86400;
+        let logged = |at, diff| Kill { boss: "Trakanon".into(), group: "G".into(), diff, at, manual: false, off: false, mode: None };
+        let mut s = Store::default();
+        let at = |s: &Store, d: usize| s.ticks(reset).get("trakanon").map(|t| t[d]).unwrap_or(Tick::Open);
+        // your own mark: on, then gone
+        s.toggle("Trakanon", "G", 2, reset, now);
+        assert_eq!((at(&s, 2), at(&s, 1)), (Tick::You, Tick::Open));
+        s.toggle("Trakanon", "G", 2, reset, now);
+        assert!(s.kills.is_empty());
+        // one from the log: off and back on, and reading the log again doesn't undo your choice
+        assert_eq!(s.add_logged(logged(now - 9000, None)), Some(true));
+        assert_eq!(at(&s, 0), Tick::Log);
+        s.toggle("Trakanon", "G", 0, reset, now);
+        assert_eq!(at(&s, 0), Tick::Unticked);
+        assert_eq!(s.live().count(), 0);
+        assert_eq!(s.add_logged(logged(now - 9000, None)), None);
+        assert_eq!(at(&s, 0), Tick::Unticked);
+        s.toggle("Trakanon", "G", 0, reset, now);
+        assert_eq!(at(&s, 0), Tick::Log);
+        // a later kill counts even if the earlier one was unticked
+        s.toggle("Trakanon", "G", 0, reset, now);
+        assert_eq!(s.add_logged(logged(now, None)), Some(true));
+        assert_eq!(at(&s, 0), Tick::Log);
+        // the log finding a kill you had marked takes the mark's place; other difficulties stay
+        s.toggle("Trakanon", "G", 3, reset, now);
+        s.toggle("Trakanon", "G", 4, reset, now);
+        assert_eq!(s.add_logged(logged(now - 20_000, Some(3))), Some(false));
+        assert_eq!((at(&s, 3), at(&s, 4)), (Tick::Log, Tick::You));
+        assert_eq!(s.kills.iter().filter(|k| k.manual).count(), 1);
+        // files from before this still load
+        let old: Kill = serde_json::from_str(r#"{"boss":"X","group":"G","diff":null,"at":1}"#).unwrap();
+        assert!(!old.off && !old.manual);
+    }
+
     #[test]
     fn raid_and_refunded_instances_use_no_charge() {
         let i = Instance { zone: "Befallen".into(), at: 0, raid: false, refunded: false };

@@ -87,6 +87,11 @@ pub struct Lookups {
     /// when the last lookup finished
     #[serde(skip)]
     pub last: Option<Instant>,
+    /// the wiki couldn't be asked: nothing more until then
+    #[serde(skip)]
+    pub hold: Option<Instant>,
+    /// "nothing found" answers from while the wiki was refusing the app have been dropped
+    pub refusals_cleared: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -117,7 +122,12 @@ pub enum Done {
     Slots(Vec<(String, Vec<(u8, String)>)>),
     ItemsFx(Vec<(String, ItemFx)>),
     Cards(Vec<(String, ItemCard)>),
+    /// the wiki couldn't be asked: nothing was learned, so nothing is remembered
+    Failed,
 }
+
+/// From then on the wiki refused requests that weren't signed (2026-12-31 17:00 UTC).
+const SIGNING_SINCE: i64 = 1_798_736_400;
 
 fn path() -> PathBuf {
     app_dir().join("eql_lookups.json")
@@ -135,7 +145,21 @@ pub fn item_base(n: &str) -> String {
 
 impl Lookups {
     pub fn load() -> Self {
-        std::fs::read_to_string(path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+        let mut l: Lookups = std::fs::read_to_string(path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        l.clear_refusals();
+        l
+    }
+
+    /// Versions before signing took the wiki's refusals for "no such page". Once: forget those, so they're asked again.
+    fn clear_refusals(&mut self) {
+        if std::mem::replace(&mut self.refusals_cleared, true) {
+            return;
+        }
+        let bad = |t: i64, src: &str| t >= SIGNING_SINCE && src != "wiki";
+        self.items.retain(|_, x| !bad(x.t, &x.src));
+        self.spells.retain(|_, x| !bad(x.t, &x.src));
+        self.hints.retain(|_, x| !bad(x.t, &x.src));
+        self.stats.retain(|_, x| x.found || x.t < SIGNING_SINCE);
     }
     pub fn save(&self) {
         if let Ok(t) = serde_json::to_string(self) {
@@ -380,13 +404,44 @@ pub fn run_for_test(job: Job) -> Vec<(String, optimizer::ItemStats)> {
     }
 }
 
+/// Notes whether the wiki itself failed to answer, which isn't the same as having no such page.
+struct Watched<'a> {
+    http: &'a dyn Fetch,
+    failed: std::sync::atomic::AtomicBool,
+}
+
+impl Fetch for Watched<'_> {
+    fn get(&self, url: &str) -> Result<String, String> {
+        let r = self.http.get(url);
+        if r.is_err() && url.starts_with(WIKI_API) {
+            self.failed.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        r
+    }
+}
+
 fn run(job: Job) -> Done {
-    let http = eql_quest_finder::HttpFetch::new();
+    run_with(&eql_quest_finder::HttpFetch::new(), job)
+}
+
+fn run_with(http: &dyn Fetch, job: Job) -> Done {
+    let http = Watched { http, failed: Default::default() };
+    let d = look_up(&http, job);
+    // Lucy may still have known it
+    let found = match &d {
+        Done::Item(_, fx) => fx.src == "lucy",
+        Done::Spell(_, m) => m.src == "lucy",
+        _ => false,
+    };
+    if http.failed.into_inner() && !found { Done::Failed } else { d }
+}
+
+fn look_up(http: &dyn Fetch, job: Job) -> Done {
     let now = history::now_secs();
     match job {
         Job::Item(name, id) => {
             let base = item_base(&name);
-            if let Some(w) = wiki_wikitext(&http, &base) {
+            if let Some(w) = wiki_wikitext(http, &base) {
                 let fx = parse_wiki_item(&w);
                 return Done::Item(base, ItemFx { fx, src: "wiki".into(), t: now });
             }
@@ -401,7 +456,7 @@ fn run(job: Job) -> Done {
             Done::Item(base, ItemFx { fx: vec![], src: "none".into(), t: now })
         }
         Job::Spell(name, id) => {
-            if let Some(m) = wiki_wikitext(&http, &name).and_then(|w| parse_wiki_spell(&w)) {
+            if let Some(m) = wiki_wikitext(http, &name).and_then(|w| parse_wiki_spell(&w)) {
                 return Done::Spell(name, SpellMsg { src: "wiki".into(), t: now, ..m });
             }
             if id > 0 {
@@ -412,7 +467,7 @@ fn run(job: Job) -> Done {
             Done::Spell(name, SpellMsg { src: "none".into(), t: now, ..Default::default() })
         }
         Job::Stats(names) => {
-            let pages = wiki_pages(&http, &names);
+            let pages = wiki_pages(http, &names);
             let out = names
                 .into_iter()
                 .map(|n| {
@@ -423,7 +478,7 @@ fn run(job: Job) -> Done {
             Done::Stats(out)
         }
         Job::ItemsFx(names) => {
-            let pages = wiki_pages(&http, &names);
+            let pages = wiki_pages(http, &names);
             Done::ItemsFx(
                 names
                     .into_iter()
@@ -438,7 +493,7 @@ fn run(job: Job) -> Done {
             )
         }
         Job::Cards(names) => {
-            let Some(pages) = wiki_pages_checked(&http, &names) else { return Done::Cards(vec![]) };
+            let Some(pages) = wiki_pages_checked(http, &names) else { return Done::Cards(vec![]) };
             Done::Cards(
                 names
                     .into_iter()
@@ -453,7 +508,7 @@ fn run(job: Job) -> Done {
             )
         }
         Job::Slots(names) => {
-            let pages = wiki_pages(&http, &names);
+            let pages = wiki_pages(http, &names);
             // a spell with no page (or no slots) is remembered as empty, so it isn't asked for again
             Done::Slots(names.into_iter().map(|n| {
                 let rows = pages.get(&n.to_lowercase()).map(|w| crate::wikislots::parse_page(w)).unwrap_or_default();
@@ -461,7 +516,7 @@ fn run(job: Job) -> Done {
             }).collect())
         }
         Job::Hint(key, name) => {
-            let w = wiki_wikitext(&http, &name);
+            let w = wiki_wikitext(http, &name);
             let mut h = match (&w, key.starts_with("npc:")) {
                 (Some(w), true) => hints::parse_npc(w).unwrap_or_default(),
                 (Some(w), false) if key.starts_with("named:") => hints::parse_npc(w).unwrap_or_default(),
@@ -494,6 +549,10 @@ impl App {
             return;
         }
         let now = Instant::now();
+        if !wikisign::ready() || self.lookups.hold.is_some_and(|t| now < t) {
+            self.card_want.borrow_mut().clear();
+            return;
+        }
         // item cards someone is hovering over go first, without waiting for the idle check
         let mut hover: Vec<String> = std::mem::take(&mut *self.card_want.borrow_mut());
         hover.retain(|n| !self.lookups.cards.contains_key(&n.to_lowercase()));
@@ -573,6 +632,10 @@ impl App {
         self.lookups.next = Some(Instant::now() + Duration::from_millis(1500));
         self.lookups.last = Some(Instant::now());
         match *d {
+            Done::Failed => {
+                self.lookups.hold = Some(Instant::now() + Duration::from_secs(60));
+                return;
+            }
             Done::Item(n, fx) => {
                 self.lookups.items.insert(n.to_lowercase(), fx);
             }
@@ -689,5 +752,39 @@ mod tests {
                 println!("{b}: you '{}' other '{}' fades '{}' from {}", m.on_you, m.on_other, m.fades, m.src);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod refusal_tests {
+    use super::*;
+
+    struct Says(Result<&'static str, &'static str>);
+    impl Fetch for Says {
+        fn get(&self, _: &str) -> Result<String, String> {
+            self.0.map(str::to_string).map_err(str::to_string)
+        }
+    }
+
+    #[test]
+    fn a_refusal_is_not_an_answer() {
+        for job in [Job::Item("X".into(), 0), Job::Spell("X".into(), 0), Job::Hint("item:x".into(), "X".into()), Job::Stats(vec!["X".into()]), Job::ItemsFx(vec!["X".into()]), Job::Cards(vec!["X".into()]), Job::Slots(vec!["X".into()])] {
+            assert!(matches!(run_with(&Says(Err("HTTP 403")), job.clone()), Done::Failed), "{job:?}");
+            assert!(!matches!(run_with(&Says(Ok("{}")), job.clone()), Done::Failed), "{job:?}");
+        }
+    }
+
+    #[test]
+    fn refusals_are_forgotten_once() {
+        let fx = |src: &str, t| ItemFx { fx: vec![], src: src.into(), t };
+        let mut l = Lookups::default();
+        l.items.insert("old blank".into(), fx("none", SIGNING_SINCE - 1));
+        l.items.insert("refused".into(), fx("none", SIGNING_SINCE + 1));
+        l.items.insert("real".into(), fx("wiki", SIGNING_SINCE + 1));
+        l.clear_refusals();
+        assert_eq!(l.items.keys().collect::<Vec<_>>(), ["old blank", "real"]);
+        l.items.insert("really missing".into(), fx("none", SIGNING_SINCE + 2));
+        l.clear_refusals();
+        assert!(l.items.contains_key("really missing"));
     }
 }

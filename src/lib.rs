@@ -5,6 +5,7 @@
 //! items but has no quest for, or doesn't know at all.
 
 pub mod game;
+pub mod wikisign;
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -112,16 +113,14 @@ pub const OFFLINE_MSG: &str = "Offline Only Mode is on (Settings > Data & update
 
 pub struct HttpFetch {
     agent: ureq::Agent,
+    /// for signed wiki requests: no redirects
+    signed: ureq::Agent,
 }
 
 impl HttpFetch {
     pub fn new() -> Self {
-        let agent = ureq::AgentBuilder::new()
-            .timeout(Duration::from_secs(12))
-            .user_agent(USER_AGENT)
-            .try_proxy_from_env(true)
-            .build();
-        HttpFetch { agent }
+        let build = || ureq::AgentBuilder::new().timeout(Duration::from_secs(12)).user_agent(USER_AGENT).try_proxy_from_env(true);
+        HttpFetch { agent: build().build(), signed: build().redirects(0).build() }
     }
 }
 
@@ -135,6 +134,9 @@ impl Fetch for HttpFetch {
     fn get(&self, url: &str) -> Result<String, String> {
         if offline() {
             return Err(OFFLINE_MSG.into());
+        }
+        if wikisign::covers(url) {
+            return wikisign::get(&self.signed, url);
         }
         let mut last = String::new();
         for attempt in 0..2u64 {

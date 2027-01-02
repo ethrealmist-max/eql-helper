@@ -133,6 +133,7 @@ impl App {
                     Err(e) => self.feed_dim(&format!("Couldn't update achievement guides: {e}")),
                 },
                 Ev::Eqp(res) => self.on_eqp(res),
+                Ev::WikiSign(res) => self.on_wiki_sign(res),
                 Ev::Patch(res) => self.on_patch_notes(res),
                 Ev::QuestData(res) => {
                     self.qd_busy = false;

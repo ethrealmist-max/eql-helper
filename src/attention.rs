@@ -22,6 +22,7 @@ pub enum Fix {
     Watch,
     LfMerge,
     Setup,
+    WikiName,
     None,
 }
 
@@ -31,6 +32,9 @@ impl App {
         let sp = self.setup_problems();
         if sp > 0 {
             v.push(Attn { key: "setup".into(),  level: 1, icon: "🔧", title: format!("Setup isn't finished ({sp} thing(s) missing)"), detail: "Open the setup checklist - every line has a fix button".into(), fix: Fix::Setup });
+        }
+        if self.settings.wiki_name.is_empty() && !self.settings.offline {
+            v.push(Attn { key: "wikiname".into(), level: 1, icon: "🌐", title: "The EQL wiki needs a username".into(), detail: "Since December 31 the wiki only answers apps that sign in. Until you add a name, quest updates, item stats and wiki patch notes can't be downloaded".into(), fix: Fix::WikiName });
         }
         let lf = self.lf_conflicts();
         if !lf.is_empty() {
@@ -216,6 +220,7 @@ impl App {
                                     Fix::Watch => Some("▶ Watch log"),
                                     Fix::LfMerge => Some("📋 Make merge file"),
                                     Fix::Setup => Some("🔧 Open checklist"),
+                                    Fix::WikiName => Some("Add a username"),
                                     Fix::None => None,
                                 };
                                 if let Some(f) = fix {
@@ -269,6 +274,11 @@ impl App {
             Some(Fix::Copy(c)) => self.copy_command(ctx, c),
             Some(Fix::Scan) => self.scan_clicked(ctx),
             Some(Fix::Watch) => self.toggle_watch(ctx),
+            Some(Fix::WikiName) => {
+                self.set_sec = 3;
+                self.set_tab(Tab::Log);
+                self.attn_open = false;
+            }
             Some(Fix::Setup) => {
                 self.setup_open = true;
                 self.attn_open = false;

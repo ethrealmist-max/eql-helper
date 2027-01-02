@@ -95,17 +95,25 @@ impl App {
                 let (qd, qt, _) = self.bar_counts();
                 let n_done = self.entries.iter().filter(|e| self.cl_progress.is_done(&e.id)).count();
                 let n_all = self.entries.len();
-                self.sub_tab(ui, Tab::Quests, format!("Quest Checklists ({qd}/{qt})"), pal.pink);
-                self.sub_tab(ui, Tab::Checklist, format!("Drops by Zone ({n_done}/{n_all})"), pal.tabs[2]);
-                self.sub_tab(ui, Tab::Trip, "Trip Planner".into(), pal.amber);
                 let (sd, st) = self.sky_counts();
-                self.sub_tab(ui, Tab::Sky, format!("Plane of Sky ({sd}/{st})"), pal.quest);
+                for (tab, name, done, total, color) in [
+                    (Tab::Quests, "Checklists", qd, qt, pal.pink),
+                    (Tab::Checklist, "Drops by Zone", n_done, n_all, pal.tabs[2]),
+                    (Tab::Trip, "Trip Planner", 0, 0, pal.amber),
+                    (Tab::Sky, "Plane of Sky", sd, st, pal.quest),
+                ] {
+                    let active = self.tab == tab;
+                    let label = if active && total > 0 { format!("{name}  {done}/{total}") } else {name.to_owned()};
+                    let response = heraldry::Icon::tab(tab).control(ui, &label, color, active, egui::vec2(0.,29.));
+                    if response.clicked() && !active { self.set_tab(tab); }
+                    if total > 0 { response.on_hover_text(format!("{name} · {done} of {total} complete")); }
+                }
                 self.sub_tab(ui, Tab::Achievements, "Achievements & Keys".into(), pal.reward);
                 {
                     if self.qd_busy {
                         ui.spinner();
                         ui.label(RichText::new("updating quest data...").small().color(pal.weak));
-                    } else if heraldry::Icon::Rebirth.button(ui, "Update Quest Data").on_hover_text("Pull the quest pages fresh from eqlwiki (about 30 seconds)").clicked() {
+                    } else if heraldry::Icon::Rebirth.button(ui, "Update Data").on_hover_text("Pull the quest pages fresh from eqlwiki (about 30 seconds)").clicked() {
                         self.start_quest_update(ui.ctx());
                     }
                 }

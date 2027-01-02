@@ -394,7 +394,7 @@ impl App {
                 {
                     let now = history::now_secs();
                     let next = lockouts::weekly_reset_after(now);
-                    let locked: Vec<&lockouts::Kill> = this.lockouts.kills.iter().filter(|k| k.at >= next - 7 * 86400).collect();
+                    let locked: Vec<&lockouts::Kill> = this.lockouts.live().filter(|k| k.at >= next - 7 * 86400).collect();
                     let ready = locked.iter().filter(|k| this.bonus_ready(k.at) <= now).count();
                     ui.horizontal_wrapped(|ui| {
                         if ui.add(egui::Label::new(RichText::new(format!("⏳ Raid reset in {}", lockouts::dur(next - now))).strong().color(pal.teal)).sense(egui::Sense::click())).on_hover_text("Click: raid lockouts").clicked() {

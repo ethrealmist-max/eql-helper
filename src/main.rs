@@ -92,7 +92,7 @@ use theme::Palette;
 use eframe::egui::{self, Color32, RichText};
 use egui_extras::{Column, TableBuilder};
 use eql_quest_finder::game::{self, InvRow, LogTail};
-use eql_quest_finder::{Cache, Engine, HttpFetch, LookupResult};
+use eql_quest_finder::{wikisign, Cache, Engine, HttpFetch, LookupResult};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
@@ -106,6 +106,11 @@ fn app_dir() -> PathBuf {
         .ok()
         .and_then(|p| p.parent().map(Path::to_path_buf))
         .unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// This installation's key for signing EQL wiki requests.
+fn wiki_key_file() -> PathBuf {
+    app_dir().join("eql_wiki_key.bin")
 }
 
 fn make_engine(use_zam: bool) -> Arc<Engine> {
@@ -397,6 +402,8 @@ struct Settings {
     update_skip: String,
     /// the newest version whose "What's new" you've seen
     seen_version: String,
+    /// the username EQL wiki requests are signed with (the wiki needs one)
+    wiki_name: String,
     /// offline mode: never reach the internet
     offline: bool,
     /// Dungeon Crawl comparison: only runs near your level
@@ -427,6 +434,7 @@ impl Default for Settings {
             update_check: true,
             update_skip: String::new(),
             seen_version: String::new(),
+            wiki_name: String::new(),
             offline: false,
             crawl_near: true,
             auto_backup: false,
@@ -750,6 +758,8 @@ enum Ev {
     Patch(Box<patchnotes::Fetched>),
     /// wiki pages our quests use that changed: Ok((checked at, titles))
     WikiChanges(Result<(i64, Vec<String>), String>),
+    /// did the EQL wiki accept a signed request?
+    WikiSign(Result<(), String>),
     /// achievement how-to list re-read from the wiki: how many
     AchHow(Result<usize, String>),
     /// EQProgression guides changed since the last check: (checked at, [(title, link, modified)])
@@ -975,6 +985,7 @@ struct App {
     combat: combat::Combat,
     combat_ui: combat::CombatUi,
     share_ui: share::ShareUi,
+    wiki_ui: settings_page::WikiUi,
     stacking: stacking::Stacking,
     stack_ui: stacking::StackUi,
     lookups: lookups::Lookups,
@@ -1076,6 +1087,7 @@ impl App {
             });
         }
         eql_quest_finder::set_offline(settings.offline);
+        wikisign::set_user(&settings.wiki_name, wiki_key_file());
         // Home cards added by an update go at the end of the right column
         for (id, _) in home::HOME_CARDS {
             if !settings.home_left.iter().any(|x| x == id) && !settings.home_right.iter().any(|x| x == id) {
@@ -1119,6 +1131,7 @@ impl App {
         style.spacing.button_padding = egui::vec2(10.0, 4.0);
         cc.egui_ctx.set_style(style);
         cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
+        overlay::draw_once(&cc.egui_ctx);
 
         let (tx, rx) = channel();
         let night = settings.night_mode;
@@ -1293,6 +1306,7 @@ impl App {
             combat: combat::Combat::load(),
             combat_ui: combat::CombatUi::default(),
             share_ui: share::ShareUi::default(),
+            wiki_ui: settings_page::WikiUi::default(),
             stacking: stacking::Stacking::load(),
             stack_ui: stacking::StackUi::default(),
             lookups: lookups::Lookups::load(),
@@ -4181,6 +4195,10 @@ impl App {
 impl App {
     fn start_quest_update(&mut self, ctx: &egui::Context) {
         if self.qd_busy {
+            return;
+        }
+        if !self.settings.offline && !wikisign::ready() {
+            self.status = format!("Can't update quest data: {}.", wikisign::NO_NAME);
             return;
         }
         self.qd_busy = true;

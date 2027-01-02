@@ -1,6 +1,6 @@
 [package]
 name = "eql_quest_finder"
-version = "2.3.0"
+version = "2.3.1"
 edition = "2021"
 
 [dependencies]
@@ -16,6 +16,7 @@ urlencoding = "2"
 html-escape = "0.2"
 flate2 = "1"
 base64 = "0.22"
+ring = "0.17"
 image = { version = "0.25", default-features = false, features = ["png"] }
 
 [target.'cfg(unix)'.dependencies]
@@ -23,7 +24,7 @@ eframe = { version = "0.29", default-features = false, features = ["x11"] }
 
 [target.'cfg(windows)'.dependencies]
 rfd = "0.15"
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader", "Win32_Graphics_Gdi"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader", "Win32_Graphics_Gdi", "Win32_Security_Cryptography"] }
 
 [profile.release]
 opt-level = "s"

@@ -1,3 +1,21 @@
+EQL Helper 2.3.1
+
+- Fixed: the EQL wiki works again. Since December 31 the wiki only answers apps that say who is
+  asking, so quest updates, item stats and wiki patch notes had stopped. Add a username in
+  Settings > Data & Updates > EQL Wiki Sign-In (no password needed). The wiki sees that name, your
+  IP address and the pages the app asks for; its administrators can see signed requests for 24 hours.
+- Fixed: lookups the wiki refused were remembered as "nothing found". They're forgotten once and
+  looked up again.
+- Raid lockouts are redesigned: Raid Targets, Kill Log, Instances and Options each have their own
+  page, with search, All / Remaining / Killed filters and a progress bar.
+- Lockouts can be switched on and off with a click. Green ones come from your log, purple ones are
+  marked by you, and one you untick stays off when your logs are read again.
+- Quest checklists are redesigned: the current step is highlighted with where to go and a /way
+  button, Jump to Step takes you to it, and the list can show All, My Classes or Tracked quests.
+- Next Up and the overlay now agree: both show the earliest step you haven't finished.
+- The overlay is redrawn, with a card for your current step: what to do, where, and the /way.
+- Fixed: overlay text could look scrambled when the app opened.
+
 EQL Helper 2.3.0
 
 - Loot History is now a timeline of everything you loot: one row per drop, newest first, with when,

@@ -2,6 +2,109 @@
 
 use super::*;
 
+/// Keep a common backdrop for all live data. Color only identifies the section
+/// and meter values, so it remains easy to spot the brighter alert frames.
+fn hud_frame() -> egui::Frame {
+    egui::Frame::none()
+        .fill(Color32::from_rgba_unmultiplied(19, 17, 26, 232))
+        .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(184,167,198,55)))
+        .rounding(7.0)
+        .inner_margin(egui::Margin::symmetric(10.0, 5.0))
+}
+
+/// Lay each frame out once. egui may otherwise redo a frame to settle a table's size (mostly the first
+/// time a screen is shown). The overlay is painted in the middle of the redo, before the letters added
+/// by the first try have reached the graphics card, so its text came out scrambled.
+pub(crate) fn draw_once(ctx: &egui::Context) {
+    ctx.options_mut(|o| o.max_passes = std::num::NonZeroUsize::MIN);
+}
+
+fn hud_size(ui: &egui::Ui, size: f32) -> f32 {
+    let scale = ui.ctx().pixels_per_point();
+    (size.max(8.) * scale).round() / scale
+}
+
+// A nested horizontal icon row can expand the parent viewport past its fixed width.
+// Allocate a single, measured item so the whole status moves to the next line.
+fn status_item(ui: &mut egui::Ui, text: String, color: Color32) {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let width = ui.fonts(|f| f.layout_no_wrap(text.clone(),font.clone(),color).size().x);
+    let width = (width + font.size + 6.).min(ui.max_rect().width());
+    ui.allocate_ui_with_layout(egui::vec2(width, font.size), egui::Layout::top_down(egui::Align::Min), |ui| {
+        ui.set_width(width);
+        crate::heraldry::label(ui, RichText::new(text).color(color));
+    });
+}
+
+fn quest_card(ui: &mut egui::Ui, sec: &hud::Section, ts: f32) {
+    let gold = sec.col;
+    hud_frame().fill(Color32::from_rgba_unmultiplied(34,27,25,239))
+        .stroke(egui::Stroke::new(1.0_f32, gold.gamma_multiply(0.68)))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let small = hud_size(ui, 12. * ts);
+            for (index, objective) in sec.objectives.iter().enumerate() {
+                let lead = index == 0;
+                if lead {
+                    let badge = RichText::new(" CURRENT STEP ").strong().size(small)
+                        .color(nav::tab_ink(gold)).background_color(gold);
+                    let stage = RichText::new(&objective.step).size(small).color(Color32::from_gray(208));
+                    if ui.available_width() >= small * 21. {
+                        ui.horizontal_wrapped(|ui| { ui.label(badge); ui.label(stage); });
+                    } else {
+                        ui.label(badge);
+                        ui.label(stage);
+                    }
+                } else {
+                    ui.separator();
+                }
+                ui.add(egui::Label::new(RichText::new(&objective.quest).size(small).color(gold)).wrap());
+                let size = hud_size(ui, if lead {15.0*ts} else {13.0*ts});
+                ui.add(egui::Label::new(RichText::new(&objective.action).strong().size(size)
+                    .color(if lead {Color32::WHITE} else {Color32::from_gray(226)})).wrap());
+                let (prefix,color) = if objective.here {("Here",Color32::from_rgb(124,228,174))}
+                    else {("Go to",Color32::from_rgb(146,219,241))};
+                if !objective.destination.is_empty() {
+                    crate::heraldry::label(ui, RichText::new(format!("📍 {prefix} · {}",objective.destination))
+                        .size(hud_size(ui,13.*ts)).color(color));
+                }
+                if let Some(way) = &objective.waypoint {
+                    ui.add(egui::Label::new(RichText::new(way).monospace().size(small).color(color)).wrap());
+                }
+            }
+        });
+}
+
+fn hud_section(ui: &mut egui::Ui, sec: &hud::Section, ts: f32) {
+    if !sec.objectives.is_empty() { return quest_card(ui,sec,ts); }
+    hud_frame().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let title = crate::heraldry::label(ui, RichText::new(&sec.title)
+            .strong().size(hud_size(ui,13.0 * ts)).color(sec.col));
+        let x = title.rect.left() - 6.0;
+        ui.painter().vline(x, title.rect.y_range(), egui::Stroke::new(2.5_f32, sec.col));
+        let right = ui.max_rect().right();
+        for (i, (line, color)) in sec.lines.iter().enumerate() {
+            let bar = sec.bars.iter().find(|b| b.0 == i).map(|b| b.1.clamp(0.0, 1.0));
+            let slot = ui.painter().add(egui::Shape::Noop);
+            let response = ui.add(egui::Label::new(RichText::new(line)
+                .size(hud_size(ui,13.0 * ts)).color(*color)).wrap());
+            let row = egui::Rect::from_min_max(
+                egui::pos2(response.rect.left()-3.0, response.rect.top()-0.5),
+                egui::pos2(right+3.0, response.rect.bottom()+0.5));
+            if let Some(fraction) = bar {
+                let fill = egui::Rect::from_min_size(row.min, egui::vec2(row.width()*fraction, row.height()));
+                ui.painter().set(slot, egui::Shape::Vec(vec![
+                    egui::Shape::rect_filled(row, 2.0, Color32::from_rgba_unmultiplied(120,116,140,28)),
+                    egui::Shape::rect_filled(fill, 2.0, color.gamma_multiply(0.19)),
+                ]));
+            } else if i % 2 == 1 {
+                ui.painter().set(slot, egui::Shape::rect_filled(row, 3.0, Color32::from_rgba_unmultiplied(125,113,148,24)));
+            }
+        }
+    });
+}
+
 impl App {
     pub(crate) fn ui_overlay(&mut self, ctx: &egui::Context) {
         if self.flash_pending {
@@ -44,7 +147,7 @@ impl App {
             if hud_on || mv {
                 let sp = self.spawn_hud_lines();
                 if !sp.is_empty() {
-                    sections.push(hud::Section { title: "⏱ Named respawns here".into(), col: self.pal.amber, lines: sp, bars: vec![] });
+                    sections.push(hud::Section { objectives: vec![], title: "⏱ Named respawns here".into(), col: self.pal.amber, lines: sp, bars: vec![] });
                 }
             }
             self.ov_cache = Some((Instant::now(), hud_on || mv, hud, sections));
@@ -54,7 +157,7 @@ impl App {
         let pal = self.pal;
         if hud_on || mv {
             if let Some((title, lines, bars)) = self.hud_fight() {
-                sections.insert(0, hud::Section { title, col: self.pal.warn, lines, bars });
+                sections.insert(0, hud::Section { objectives: vec![], title, col: self.pal.warn, lines, bars });
             }
             // what the mob you're fighting now is good for
             // the newest alerts (quest items, steps done, timers...), for 15 minutes
@@ -69,7 +172,7 @@ impl App {
                     })
                     .collect();
                 if !rec.is_empty() {
-                    sections.push(hud::Section { title: "🔔 Recent".into(), col: self.pal.accent, lines: rec, bars: vec![] });
+                    sections.push(hud::Section { objectives: vec![], title: "🔔 Recent".into(), col: self.pal.accent, lines: rec, bars: vec![] });
                 }
             }
             // the mob you're on now, or the last one for 20 s after the fight (like the damage meter)
@@ -85,7 +188,7 @@ impl App {
             if let (Some(mob), true) = (mob, self.settings.hud_mobinfo) {
                 let info = self.mob_info(&mob);
                 if !info.is_empty() {
-                    sections.insert(1.min(sections.len()), hud::Section { title: format!("🔎 {mob}"), col: self.pal.teal, lines: info, bars: vec![] });
+                    sections.insert(1.min(sections.len()), hud::Section { objectives: vec![], title: format!("🔎 {mob}"), col: self.pal.teal, lines: info, bars: vec![] });
                 }
             }
         }
@@ -111,14 +214,14 @@ impl App {
                 if left > 0 && left <= 300 && n.what == crate::shutdown::What::Server {
                     lines.push(("camp somewhere safe".to_string(), egui::Color32::from_gray(210)));
                 }
-                sections.insert(0, hud::Section { title, col, lines, bars: vec![] });
+                sections.insert(0, hud::Section { objectives: vec![], title, col, lines, bars: vec![] });
                 ctx.request_repaint_after(std::time::Duration::from_millis(500));
             }
         }
         if self.settings.spell_timers {
             let sl = self.spell_lines();
             if !sl.is_empty() {
-                sections.insert(0, hud::Section { title: "✨ Spells".into(), col: pal.violet, lines: sl, bars: vec![] });
+                sections.insert(0, hud::Section { objectives: vec![], title: "✨ Spells".into(), col: pal.violet, lines: sl, bars: vec![] });
             }
         }
         let xp = if hud_on || mv { self.hud_xp() } else { None };
@@ -131,8 +234,10 @@ impl App {
         let per_line = (w / (6.6 * ts)).max(20.0);
         let line_h = |s: &str| 16.0 * ts * (1.0 + (s.chars().count() as f32 / per_line).floor());
         let est = 8.0
-            + if hud.is_some() { 36.0 } else { 0.0 }
-            + sections.iter().map(|s| 34.0 + s.lines.iter().map(|l| line_h(&l.0)).sum::<f32>()).sum::<f32>()
+            + if hud.is_some() { 52.0 * ts } else { 0.0 }
+            + sections.iter().map(|s| 38.0 + s.objectives.iter().map(|o| line_h(&o.action) + line_h(&o.quest)
+                + line_h(&o.destination) + o.waypoint.as_deref().map(line_h).unwrap_or(0.) + 10.).sum::<f32>()
+                + s.lines.iter().map(|l| line_h(&l.0)).sum::<f32>()).sum::<f32>()
             + if mv { 64.0 } else { 0.0 }
             + if grip { 18.0 * ts } else { 0.0 }
             + brief.as_ref().map(|b| 38.0 + 18.0 * b.2.len() as f32).unwrap_or(0.0)
@@ -159,14 +264,17 @@ impl App {
             .with_mouse_passthrough(!(mv || (grip && self.overlay_grab)));
         ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("eql_overlay"), builder, |ctx, _class| {
             egui::CentralPanel::default().frame(egui::Frame::none().inner_margin(4.0)).show(ctx, |ui| {
-                ui.set_max_width(w - 8.0);
+                let content_width = (w - 8.).min(ui.available_width());
+                ui.set_width(content_width);
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                 // where the content starts: the window is sized to what's drawn below this (a panel's
                 // own rect always fills the whole window, so it can't be used to measure)
                 let top = ui.cursor().min.y;
                 ui.spacing_mut().item_spacing.y = 3.0 * ts;
                 // every text on the overlay follows its own text size
+                let ppp = ctx.pixels_per_point();
                 for (_, f) in ui.style_mut().text_styles.iter_mut() {
-                    f.size = (f.size * ts * 0.92).max(7.0);
+                    f.size = ((f.size * ts * 0.92).max(8.0) * ppp).round() / ppp;
                 }
                 if grip {
                     let hot = self.overlay_grab;
@@ -231,63 +339,34 @@ impl App {
                 }
                 ui.set_opacity(op);
                 if let Some((zone, diff, awk, n, risky, conflicts, fetch)) = &hud {
-                    egui::Frame::none().fill(Color32::from_rgba_unmultiplied(16, 18, 28, 215)).rounding(8.0).inner_margin(egui::Margin::symmetric(10.0, 6.0)).show(ui, |ui| {
+                    hud_frame().fill(Color32::from_rgba_unmultiplied(33, 27, 40, 238)).show(ui, |ui| {
                         ui.set_width(ui.available_width());
+                        let mut location = zone.clone().unwrap_or_else(|| "Run /who to find your zone".into());
+                        if let Some(d) = diff { location.push_str(&format!("  ·  d{d}")); }
+                        if let Some(t) = awk { location.push_str(&format!("  ·  {t}")); }
+                        crate::heraldry::label(ui, RichText::new(format!("📍 {location}"))
+                            .strong().size(hud_size(ui,14.5*ts)).color(pal.item));
+                        if let Some(x) = &xp {
+                            ui.add(egui::Label::new(RichText::new(x).color(pal.violet)).wrap());
+                        }
                         ui.horizontal_wrapped(|ui| {
-                            match zone {
-                                Some(z) => {
-                                    crate::heraldry::label(ui, RichText::new(format!("📍 {z}")).strong().color(pal.reward));
-                                    if let Some(d) = diff {
-                                        ui.label(RichText::new(format!("d{d}")).small().color(pal.orange));
-                                    }
-                                    if let Some(t) = awk {
-                                        ui.label(RichText::new(t).small().color(pal.violet));
-                                    }
-                                }
-                                None => {
-                                    crate::heraldry::label(ui, RichText::new("📍 zone unknown - /who").color(pal.weak));
-                                }
-                            }
-                            if let Some(x) = &xp {
-                                ui.label(RichText::new(x).color(pal.violet));
-                            }
-                            crate::heraldry::label(ui, RichText::new(format!("🎒 {n} here")).color(if *n > 0 { pal.item } else { pal.weak })).on_hover_text("Quest items in your bags that are used in this zone");
-                            if *fetch > 0 {
-                                ui.label(RichText::new(format!("🏦 {fetch} to take out")).color(Color32::from_rgb(255, 180, 80))).icon_tip("🏦");
-                            }
+                            status_item(ui, format!("🎒 {n} needed here"), if *n > 0 {pal.item} else {pal.weak});
+                            if *fetch > 0 { status_item(ui,format!("🏦 {fetch} in storage"),pal.amber); }
                             if *risky > 0 {
-                                crate::heraldry::label(ui, RichText::new(format!("⚠ {risky} sold by filter")).strong().color(Color32::from_rgb(255, 110, 110)));
+                                status_item(ui,format!("⚠ {risky} sold by filter"),pal.warn);
                             } else if !attn.is_empty() {
-                                crate::heraldry::label(ui, RichText::new(format!("⚠ {} need attention", attn.len())).strong().color(Color32::from_rgb(255, 120, 90)));
+                                status_item(ui,format!("⚠ {} need attention",attn.len()),pal.orange);
                             } else if *conflicts > 0 {
-                                crate::heraldry::label(ui, RichText::new(format!("⚠ {conflicts}")).color(pal.amber));
+                                status_item(ui,format!("⚠ {conflicts} conflicts"),pal.amber);
                             } else {
-                                ui.label(RichText::new("✔").color(pal.good));
+                                status_item(ui,"✔ Clear".into(),pal.good);
                             }
                         });
                     });
                 }
                 for sec in &sections {
-                    egui::Frame::none()
-                        .fill(Color32::from_rgba_unmultiplied(14, 18, 28, 220))
-                        .stroke(egui::Stroke::new(1.0_f32, sec.col.linear_multiply(0.7)))
-                        .rounding(8.0)
-                        .inner_margin(egui::Margin::symmetric(7.0, 3.0))
-                        .show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.label(RichText::new(&sec.title).strong().size(12.5 * ts).color(sec.col));
-                            for (i, (l, c)) in sec.lines.iter().enumerate() {
-                                let bar = sec.bars.iter().find(|b| b.0 == i).map(|b| b.1.clamp(0.0, 1.0));
-                                // the bar goes behind the text: keep a place for it, then fill it in
-                                let slot = bar.map(|_| ui.painter().add(egui::Shape::Noop));
-                                let r = ui.add(egui::Label::new(RichText::new(l).size(12.0 * ts).color(*c)).wrap());
-                                if let (Some(slot), Some(f)) = (slot, bar) {
-                                    let full = egui::Rect::from_min_max(egui::pos2(r.rect.left() - 3.0, r.rect.top()), egui::pos2(ui.max_rect().right(), r.rect.bottom()));
-                                    let fill = egui::Rect::from_min_size(full.min, egui::vec2(full.width() * f, full.height()));
-                                    ui.painter().set(slot, egui::Shape::rect_filled(fill, 3.0, c.linear_multiply(0.22)));
-                                }
-                            }
-                        });
+                    ui.set_max_width(content_width);
+                    hud_section(ui, sec, ts);
                 }
                 if let Some((title, _, lines)) = &brief {
                     egui::Frame::none()
@@ -317,7 +396,7 @@ impl App {
                         ui.set_opacity(alpha);
                         egui::Frame::none().fill(bg).stroke(egui::Stroke::new(1.5_f32, edge)).rounding(8.0).inner_margin(egui::Margin::symmetric(10.0, 6.0)).show(ui, |ui| {
                             ui.set_width(ui.available_width());
-                            ui.label(RichText::new(format!("{} {}", t.icon, t.title)).strong().size(13.5 * ts).color(title_col));
+                            crate::heraldry::label(ui, RichText::new(format!("{} {}", t.icon, t.title)).strong().size(13.5 * ts).color(title_col));
                             for l in &t.lines {
                                 ui.label(RichText::new(l).small().color(Color32::from_gray(225)));
                             }
@@ -469,6 +548,92 @@ impl App {
         });
         if changed {
             self.save_settings();
+        }
+    }
+}
+
+#[cfg(test)]
+mod hud_tests {
+    use super::*;
+
+    #[test]
+    fn a_frame_is_never_laid_out_twice() {
+        let passes = |once: bool| {
+            let ctx = egui::Context::default();
+            if once {
+                draw_once(&ctx);
+            }
+            let out = ctx.run(Default::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    egui::Grid::new("new table").show(ui, |ui| ui.label("x"));
+                });
+            });
+            out.platform_output.num_completed_passes
+        };
+        assert_eq!((passes(false), passes(true)), (2, 1));
+    }
+
+    #[test]
+    fn status_and_objective_fit_at_minimum_width() {
+        for (width, scale) in [(220.,1.8), (220.,1.35), (340.,0.9), (500.,1.)] {
+            let ctx = egui::Context::default();
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 1800.))),
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let right = ui.max_rect().right();
+                    for f in ui.style_mut().text_styles.values_mut() { f.size *= scale; }
+                    hud_frame().show(ui,|ui|{
+                        ui.set_width(ui.available_width());
+                        ui.label("Lvl 52 · 13.9% · +133.8%/h · next in 38m · AA 28");
+                        ui.horizontal_wrapped(|ui| {
+                            status_item(ui,"🎒 1 needed here".into(),Color32::WHITE);
+                            status_item(ui,"⚠ 12 need attention".into(),Color32::WHITE);
+                        });
+                    });
+                    assert!(ui.min_rect().right() <= right + 1., "status {width} at {scale}");
+                    let objective = hud::Objective {
+                        quest: "Beastlord Epic 1.0".into(), step: "Stage 1 · Step 2/4".into(),
+                        action: "Kill Spectral Champion or Spectral Commander and loot Gem of the Void (0/2)".into(),
+                        destination: "Trakanon's Teeth".into(), here: false,
+                        waypoint: Some("/way 3700, 2200 · sources differ".into()),
+                    };
+                    let section = hud::Section { objectives: vec![objective.clone(),objective], col: Color32::WHITE, ..Default::default() };
+                    hud_section(ui,&section,scale);
+                    assert!(ui.min_rect().right() <= right + 1., "objective {width} at {scale}");
+                });
+            });
+        }
+    }
+
+    #[test]
+    fn long_titles_and_meter_rows_wrap_within_hud() {
+        for (width, scale) in [(220.0, 1.8), (325.0, 1.0), (600.0, 0.8)] {
+            let ctx = egui::Context::default();
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 800.))),
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let right = ui.max_rect().right();
+                    let sample = hud::Section {
+                        objectives: vec![],
+                        title: "Named respawns in the current zone".into(),
+                        col: Color32::WHITE,
+                        lines: vec![
+                            ("A long tracked objective with multiple words that should wrap safely".into(), Color32::WHITE),
+                            ("Current damage per second".into(), Color32::WHITE),
+                        ],
+                        bars: vec![(1, 0.54)],
+                    };
+                    hud_section(ui, &sample, scale);
+                    assert!(ui.min_rect().right() <= right + 1., "width {width}");
+                    assert!(ui.min_rect().height() > 30.);
+                });
+            });
         }
     }
 }

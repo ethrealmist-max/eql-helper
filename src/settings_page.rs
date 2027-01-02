@@ -81,6 +81,8 @@ impl App {
                     if self.set_sec == 3 {
                         self.ui_offline(ui, &pal);
                         ui.add_space(6.0);
+                        self.ui_wiki_sign(ui, &pal);
+                        ui.add_space(6.0);
                         self.ui_quest_data(ui, &pal);
                     }
                     if self.set_sec == 5 || self.set_sec == 0 {
@@ -527,6 +529,104 @@ impl App {
                 ui.label(RichText::new("The app connects to: the EQL wiki (quest data, item stats, spell durations, patch notes), GitHub (app updates, quest fixes, item pictures), TAKP and Allakhazam (spawn points, drops, item pictures) and Lucy. Turn on Offline Only Mode to stop all of it.").small().color(pal.weak));
             }
         });
+    }
+}
+
+/// The wiki sign-in box: what's being typed, and how the last try went.
+#[derive(Default)]
+pub struct WikiUi {
+    edit: Option<String>,
+    testing: bool,
+    result: Option<Result<(), String>>,
+}
+
+impl App {
+    /// The username EQL wiki requests are signed with, and what the wiki gets to see.
+    pub(crate) fn ui_wiki_sign(&mut self, ui: &mut egui::Ui, pal: &Palette) {
+        let missing = self.settings.wiki_name.is_empty();
+        group_box(ui, pal, "EQL Wiki Sign-In", if missing { pal.amber } else { pal.teal }, |ui| {
+            ui.label("Since December 31, 2026 the EQL wiki only answers apps that say who is asking. Enter the name you go by (your wiki username if you have an account). No password is needed.");
+            let (mut save, mut clear) = (false, false);
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Username");
+                let edit = self.wiki_ui.edit.get_or_insert_with(|| self.settings.wiki_name.clone());
+                let r = ui.add(egui::TextEdit::singleline(edit).desired_width(220.0).hint_text("your name on the wiki"));
+                save = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                let can = !self.settings.offline && !self.wiki_ui.testing && !edit.trim().is_empty();
+                save |= ui.add_enabled(can, egui::Button::new(RichText::new("Save & Connect").strong())).on_disabled_hover_text(if self.settings.offline { "Offline Only Mode is on" } else { "Type a username first" }).clicked();
+                save &= can;
+                if !missing {
+                    clear = ui.button("Remove").on_hover_text("Forget this username. The app stops asking the EQL wiki for anything.").clicked();
+                }
+                if self.wiki_ui.testing {
+                    ui.spinner();
+                }
+            });
+            match &self.wiki_ui.result {
+                _ if self.wiki_ui.testing => {}
+                Some(Ok(())) => {
+                    crate::heraldry::label(ui, RichText::new("✔ Connected - the EQL wiki accepted the sign-in.").color(pal.good));
+                }
+                Some(Err(e)) => {
+                    crate::heraldry::label(ui, RichText::new(format!("⚠ {e}")).color(pal.warn));
+                }
+                None if missing => {
+                    crate::heraldry::label(ui, RichText::new("⚠ Not set: quest updates, new item stats and wiki patch notes can't be downloaded.").color(pal.amber));
+                }
+                None => {
+                    ui.label(RichText::new(format!("Signed as {}.", self.settings.wiki_name)).color(pal.good));
+                }
+            }
+            ui.label(RichText::new("Privacy: the wiki sees this username, your IP address and the pages the app asks for. Its administrators can see signed requests for 24 hours. The username is sent only to eqlwiki.com and is left out of shared settings. The signing key stays on this PC.").small().color(pal.weak));
+            if clear {
+                self.settings.wiki_name.clear();
+                self.wiki_ui = WikiUi::default();
+                wikisign::set_user("", wiki_key_file());
+                self.save_settings();
+            } else if save {
+                self.wiki_sign_in(ui.ctx());
+            }
+        });
+    }
+
+    fn wiki_sign_in(&mut self, ctx: &egui::Context) {
+        let name = match wikisign::check_name(self.wiki_ui.edit.as_deref().unwrap_or("")) {
+            Ok(n) => n,
+            Err(e) => {
+                self.wiki_ui.result = Some(Err(e));
+                return;
+            }
+        };
+        wikisign::set_user(&name, wiki_key_file());
+        self.wiki_ui.edit = Some(name.clone());
+        self.settings.wiki_name = name;
+        self.save_settings();
+        self.wiki_ui.testing = true;
+        let (tx, ctx) = (self.tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            use eql_quest_finder::Fetch;
+            let res = HttpFetch::new().get(&format!("{}?action=query&prop=info&titles=Main_Page&format=json&formatversion=2", lookups::WIKI_API)).and_then(|t| {
+                let v: serde_json::Value = serde_json::from_str(&t).map_err(|e| format!("the EQL wiki's answer was unreadable: {e}"))?;
+                match v["error"]["code"].as_str() {
+                    Some(c) => Err(format!("the EQL wiki answered: {c}")),
+                    None => Ok(()),
+                }
+            });
+            let _ = tx.send(Ev::WikiSign(res));
+            ctx.request_repaint();
+        });
+    }
+
+    /// Signed in: do now what had to wait.
+    pub(crate) fn on_wiki_sign(&mut self, res: Result<(), String>) {
+        self.wiki_ui.testing = false;
+        if res.is_ok() {
+            self.lookups.next = None;
+            self.lookups.hold = None;
+            self.wiki_force = self.settings.wiki_auto;
+            self.patch_next = Some(Instant::now());
+        }
+        self.wiki_ui.result = Some(res);
     }
 }
 
