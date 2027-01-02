@@ -149,6 +149,7 @@ impl App {
                             let changed = std::mem::take(&mut self.wiki_changed);
                             self.settings.wiki_checked = if self.wiki_started > 0 { self.wiki_started } else { history::now_secs() };
                             self.wiki_started = 0;
+                            self.settings.wiki_asked = history::now_secs();
                             self.save_settings();
                             let summary = questdiff::load().first().map(|u| u.lines.first().cloned().unwrap_or_default()).unwrap_or_default();
                             if changed.is_empty() {
@@ -163,6 +164,10 @@ impl App {
                         }
                         Err(e) => {
                             self.status = format!("Quest data update failed: {e}");
+                            if !self.wiki_changed.is_empty() {
+                                self.settings.wiki_asked = wiki_watch::retry_soon(history::now_secs());
+                                self.save_settings();
+                            }
                             errlog::note(&format!("quest data update failed: {e}"));
                             self.qd_log = vec![format!("Failed: {e}"), "Your current quest data was kept.".into()];
                         }

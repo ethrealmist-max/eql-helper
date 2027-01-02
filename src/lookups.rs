@@ -633,7 +633,7 @@ impl App {
         self.lookups.last = Some(Instant::now());
         match *d {
             Done::Failed => {
-                self.lookups.hold = Some(Instant::now() + Duration::from_secs(60));
+                self.lookups.hold = Some(Instant::now() + Duration::from_secs(300));
                 return;
             }
             Done::Item(n, fx) => {

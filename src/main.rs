@@ -189,6 +189,9 @@ struct Settings {
     /// last time we asked the wiki what changed (unix secs)
     #[serde(default)]
     wiki_checked: i64,
+    /// when the automatic wiki check and the wiki patch notes check last ran (once a day, restarts included)
+    wiki_asked: i64,
+    patch_wiki_asked: i64,
     /// EQProgression: last checked, and guides seen updated (title, link, modified)
     #[serde(default)]
     eqp_checked: i64,
@@ -478,6 +481,8 @@ impl Default for Settings {
             auto_scan: true,
             wiki_auto: true,
             wiki_checked: 0,
+            wiki_asked: 0,
+            patch_wiki_asked: 0,
             eqp_checked: 0,
             eqp_seen: Vec::new(),
             briefing: true,
@@ -2481,14 +2486,18 @@ impl App {
 
     fn ui_clock_strip(&mut self, ui: &mut egui::Ui, pal: Palette) {
         let mut copy: Option<&str> = None;
-        self.ui_clock_strip_inner(ui, pal, &mut copy);
+        let mut sync = false;
+        self.ui_clock_strip_inner(ui, pal, &mut copy, &mut sync);
+        if sync {
+            self.sync_quest_data();
+        }
         if let Some(c) = copy {
             let ctx = ui.ctx().clone();
             self.copy_command(&ctx, c);
         }
     }
 
-    fn ui_clock_strip_inner(&mut self, ui: &mut egui::Ui, pal: Palette, copy: &mut Option<&'static str>) {
+    fn ui_clock_strip_inner(&mut self, ui: &mut egui::Ui, pal: Palette, copy: &mut Option<&'static str>, sync: &mut bool) {
         let now = gameclock::now();
         let c = &self.settings.clock;
         egui::Frame::none().fill(pal.header_bg).rounding(6.0).inner_margin(egui::Margin::symmetric(10.0, 5.0)).show(ui, |ui| {
@@ -2504,6 +2513,7 @@ impl App {
                     if cmd_button(ui, &pal, "/log on") {
                         *copy = Some("/log on");
                     }
+                    self.ui_last_synced(ui, pal, sync);
                     return;
                 }
                 let hour = c.hour(now);
@@ -2550,14 +2560,43 @@ impl App {
                             .on_hover_text("EQL zone difficulty: 1 Awakened, 2 Adaptive, 3 Fused, 4 Refined - same zone for quest items");
                     }
                 }
-                // only when it fits on the line; it isn't worth a second row
-                if ui.max_rect().right() - ui.cursor().left() > 150.0 {
-                    ui.separator();
-                    let ago = ((now - c.last_sync) / 60.0).max(0.0).round() as u64;
-                    ui.label(RichText::new(format!("synced {ago} min ago")).small().color(pal.weak));
-                }
+                self.ui_last_synced(ui, pal, sync);
             });
         });
+    }
+
+    /// "In-game time last sync: ... | Quest data last synced: ... Sync Now", kept together on one line.
+    fn ui_last_synced(&self, ui: &mut egui::Ui, pal: Palette, sync: &mut bool) {
+        let c = &self.settings.clock;
+        let time = c.synced.then(|| format!("In-game time last sync: {}", ago(c.last_sync as i64)));
+        let checked = self.settings.wiki_checked;
+        let quests = format!("Quest data last synced: {}", if checked > 0 { ago(checked) } else { "not yet".into() });
+        let busy = self.qd_busy || self.wiki_busy || self.wiki_force;
+        let link = if busy { "syncing..." } else { "Sync Now" };
+        let small = |t: &str| RichText::new(t).small().color(pal.weak);
+        let gap = ui.spacing().item_spacing.x;
+        let font = egui::TextStyle::Small.resolve(ui.style());
+        let width: f32 = [time.as_deref().unwrap_or(""), &quests, link].iter().map(|t| ui.painter().layout_no_wrap(t.to_string(), font.clone(), pal.weak).size().x + gap).sum();
+        if ui.max_rect().right() - ui.cursor().left() > width + 2.0 * (gap + 8.0) {
+            ui.separator();
+        } else {
+            ui.end_row();
+        }
+        if let Some(t) = time {
+            ui.label(small(&t)).on_hover_text("Type /time in game to sync the Norrath clock again.");
+            ui.separator();
+        }
+        ui.label(small(&quests)).on_hover_text("When your quest data was last checked against the EQL wiki. The app does it by itself once a day, if automatic updates are on in Settings.");
+        if busy {
+            ui.label(small(link));
+        } else if ui
+            .add_enabled(!self.settings.offline, egui::Link::new(RichText::new(link).small().underline().color(pal.accent)))
+            .on_hover_text("Ask the EQL wiki what changed, and update your quests if any of their pages did")
+            .on_disabled_hover_text("Offline Only Mode is on")
+            .clicked()
+        {
+            *sync = true;
+        }
     }
 
     fn ui_timers(&mut self, ui: &mut egui::Ui, pal: Palette) {

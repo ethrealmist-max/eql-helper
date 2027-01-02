@@ -484,7 +484,8 @@ pub fn fetch_official(http: &dyn eql_quest_finder::Fetch, seen: &[String]) -> Re
 }
 
 impl App {
-    /// Every 20 minutes (and a few seconds after start-up): any new patch notes on the wiki?
+    /// Every 20 minutes (and a few seconds after start-up): any new official patch notes? The wiki's
+    /// copy is only looked at once a day.
     /// Runs on its own, whatever the quest-update setting is.
     pub(crate) fn patch_tick(&mut self, ctx: &egui::Context) {
         if self.settings.offline {
@@ -503,11 +504,22 @@ impl App {
         let ts = self.patch.wiki_ts.clone();
         let seen = self.patch.official_seen.clone();
         let wiki_only = self.settings.patch_wiki_only;
+        // "Check now" zeroes patch_wiki_asked. Without a username that gives one message, not one an hour.
+        let (t, asked) = (history::now_secs(), self.settings.patch_wiki_asked);
+        let ask_wiki = wiki_watch::due(asked, t) && (asked == 0 || wikisign::ready());
+        if ask_wiki {
+            self.settings.patch_wiki_asked = t;
+            self.save_settings();
+        }
+        if wiki_only && !ask_wiki {
+            self.patch_busy = false;
+            return;
+        }
         let (tx, ctx) = (self.tx.clone(), ctx.clone());
         std::thread::spawn(move || {
             let http = eql_quest_finder::HttpFetch::new();
             let official = if wiki_only { Ok(vec![]) } else { fetch_official(&http, &seen) };
-            let wiki = fetch(&http, &ts);
+            let wiki = if ask_wiki { fetch(&http, &ts) } else { Ok(None) };
             let _ = tx.send(Ev::Patch(Box::new(Fetched { wiki, official })));
             ctx.request_repaint();
         });
@@ -534,6 +546,8 @@ impl App {
         let res = f.wiki;
         match res {
             Err(e) => {
+                self.settings.patch_wiki_asked = wiki_watch::retry_soon(history::now_secs());
+                self.save_settings();
                 self.feed_dim(&format!("Couldn't read the patch notes from the EQL wiki ({e}) - will try again later"));
                 self.patch.checked = history::now_secs();
                 self.patch.save();
@@ -568,7 +582,7 @@ impl App {
             ui.label(RichText::new(format!("{n} patches logged{}", if unread > 0 { format!(" · {unread} new") } else { String::new() })).color(pal.weak));
         });
         ui.label(
-            RichText::new("Read from the official site (everquestlegends.com/patch-notes) and the EQL wiki's Patch Notes page a few seconds after start-up and every 20 minutes while the app runs - no app update needed. Where both have a patch, the official text is kept. Every patch is kept here for good, even if the wiki changes later. Item, NPC and zone names are links.")
+            RichText::new("Read from the official site (everquestlegends.com/patch-notes) every 20 minutes while the app runs, and from the EQL wiki's Patch Notes page once a day - no app update needed. Where both have a patch, the official text is kept. Every patch is kept here for good, even if the wiki changes later. Item, NPC and zone names are links.")
                 .small()
                 .color(pal.weak),
         );
@@ -579,6 +593,7 @@ impl App {
             }
             if ui.add_enabled(!self.settings.offline, egui::Button::new(if self.patch_busy { "⏳ checking..." } else { "🔄 Check now" })).on_disabled_hover_text("Offline Only Mode is on").clicked() && !self.patch_busy {
                 self.patch.wiki_ts.clear();
+                self.settings.patch_wiki_asked = 0;
                 self.patch_next = Some(std::time::Instant::now());
                 ui.ctx().request_repaint();
             }

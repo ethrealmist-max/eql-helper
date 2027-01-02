@@ -17,7 +17,7 @@ pub const SECTIONS: &[(&str, &[Entry])] = &[
     (
         "Where the information comes from",
         &[
-            e("📖", "EQL Wiki (eqlwiki.com)", "The fan-run wiki for EverQuest Legends itself. The main source: quests, items, NPCs, raids. Players add and fix pages all the time, and this app checks it for changes every 20 minutes."),
+            e("📖", "EQL Wiki (eqlwiki.com)", "The fan-run wiki for EverQuest Legends itself. The main source: quests, items, NPCs, raids. Players add and fix pages all the time, and this app checks it for changes once a day."),
             e("⚒", "TAKP", "The Al'Kabor Project - a fan server that recreates classic EverQuest. Its database (AllaClone) lists where every mob spawns and what it drops in the original game. EQL is a rebuilt version of classic EQ, so TAKP is a good backup when the EQL wiki doesn't say - but EQL changed some zones and loot, so a TAKP-only location is shown in amber."),
             e("🌀", "ZAM (Allakhazam)", "The oldest EverQuest database site, covering the live game. Good for item details, quest write-ups and player comments. Item pictures in this app come from ZAM (they are built into the program, nothing is downloaded while you play)."),
             e("🏰", "P99 Wiki", "The Project 1999 wiki - another classic-EverQuest fan server. Very detailed write-ups of classic quests and zones. Links open the faster mirror at p99.funcamp.net (same pages as wiki.project1999.com)."),

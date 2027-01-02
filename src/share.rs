@@ -8,7 +8,7 @@ const PREFIX: &str = "EQLH1:";
 
 /// Never shared: they're about you and your PC.
 const PERSONAL: &[&str] = &[
-    "eq_dir", "log_dir", "character", "wiki_name", "ach_live", "wiki_checked", "eqp_checked", "eqp_seen", "last_zone", "fac_char", "ts_learned", "ts_checked", "ts_levels", "ts_focus", "notes", "pins", "trip",
+    "eq_dir", "log_dir", "character", "wiki_name", "ach_live", "wiki_checked", "wiki_asked", "patch_wiki_asked", "eqp_checked", "eqp_seen", "last_zone", "fac_char", "ts_learned", "ts_checked", "ts_levels", "ts_focus", "notes", "pins", "trip",
     "tracked", "overlay_pos", "full_size", "my_spots", "pot_have", "archive_pending", "archive_last", "setup_seen", "spell_seen", "spell_learned", "spell_learned_rank", "spell_rank", "route_enabled", "route_epics", "corrections",
     "alarms_offered", "clock",
 ];

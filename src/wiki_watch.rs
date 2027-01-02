@@ -9,7 +9,23 @@ use std::collections::HashSet;
 pub const BUILT_AT: i64 = 1798658667; // built-in data made (unix seconds)
 
 const API: &str = "https://eqlwiki.com/api.php?";
-const EVERY: Duration = Duration::from_secs(20 * 60);
+/// The wiki is run by volunteers: ask it by ourselves only once a day, however often the app is started.
+const DAY: i64 = 86400;
+
+/// Has it been a day? (Also when the PC's clock was set back.)
+pub fn due(asked: i64, now: i64) -> bool {
+    !(asked..asked + DAY).contains(&now)
+}
+
+/// The "last asked" time after a failed check: it's tried again in an hour.
+pub fn retry_soon(now: i64) -> i64 {
+    now - DAY + 3600
+}
+
+/// Seconds until the next automatic check.
+pub fn next_in(asked: i64, now: i64) -> i64 {
+    if due(asked, now) { 0 } else { asked + DAY - now }
+}
 
 fn tkey(t: &str) -> String {
     t.replace('_', " ").trim().to_lowercase().replace('`', "'")
@@ -124,21 +140,20 @@ pub fn changes_since(http: &dyn Fetch, since: i64) -> Result<Vec<(String, String
 }
 
 impl App {
-    /// Every 20 minutes: did the wiki change anything our quests use? Then rebuild in the background.
+    /// Once a day: did the wiki change anything our quests use? Then rebuild in the background.
     pub(crate) fn wiki_tick(&mut self, ctx: &egui::Context) {
         if self.settings.offline || (!self.settings.wiki_auto && !self.wiki_force) || self.wiki_busy || self.qd_busy {
             return;
         }
-        let due = self.wiki_force || self.wiki_next.map(|t| Instant::now() >= t).unwrap_or(true);
-        if !due {
-            return;
+        if !self.wiki_force {
+            // a little after start-up, not in the middle of it
+            let from = *self.wiki_next.get_or_insert_with(|| Instant::now() + Duration::from_secs(15));
+            if Instant::now() < from || !due(self.settings.wiki_asked, history::now_secs()) {
+                return;
+            }
         }
-        if self.wiki_next.is_none() && !self.wiki_force {
-            // first check a little after start-up, not in the middle of it
-            self.wiki_next = Some(Instant::now() + Duration::from_secs(15));
-            return;
-        }
-        self.wiki_next = Some(Instant::now() + EVERY);
+        self.settings.wiki_asked = history::now_secs();
+        self.save_settings();
         self.wiki_force = false;
         self.wiki_busy = true;
         let since = self.wiki_since();
@@ -172,7 +187,12 @@ impl App {
     pub(crate) fn on_wiki_changes(&mut self, ctx: &egui::Context, res: Result<(i64, Vec<String>), String>) {
         self.wiki_busy = false;
         match res {
+            // no username yet: nothing was asked, and signing in starts a check
+            Err(_) if !wikisign::ready() => {}
             Err(e) => {
+                self.settings.wiki_asked = retry_soon(history::now_secs());
+                self.save_settings();
+                self.status = format!("Couldn't check the EQL wiki for quest changes: {e}");
                 self.feed_dim(&format!("Couldn't reach the EQL wiki to check for updates ({e}) - will try again later"));
             }
             Ok((started, mut hits)) => {
@@ -187,6 +207,7 @@ impl App {
                     });
                 }
                 if hits.is_empty() {
+                    self.status = "Quest data is up to date with the EQL wiki.".into();
                     self.settings.wiki_checked = started;
                     self.save_settings();
                     return;
@@ -225,6 +246,17 @@ impl App {
         }
     }
 
+    /// "Sync Now" in the top bar.
+    pub(crate) fn sync_quest_data(&mut self) {
+        if wikisign::ready() {
+            self.check_sources_now();
+        } else {
+            self.status = format!("Can't sync quest data: {}.", wikisign::NO_NAME);
+            self.set_sec = 3;
+            self.tab = Tab::Log;
+        }
+    }
+
     /// Run the wiki / EQProgression check now.
     pub(crate) fn check_sources_now(&mut self) {
         self.wiki_force = true;
@@ -255,5 +287,21 @@ mod tests {
         assert_eq!(super::iso(0), "1970-01-01T00:00:00Z");
         assert_eq!(super::iso(1_797_264_000), "2026-12-14T16:00:00Z");
         assert_eq!(super::iso(951_782_400), "2000-02-29T00:00:00Z");
+    }
+}
+
+#[cfg(test)]
+mod daily_tests {
+    use super::*;
+    #[test]
+    fn once_a_day() {
+        let t = 1_798_850_000;
+        assert!(due(0, t));
+        assert!(!due(t, t) && !due(t, t + DAY - 1));
+        assert!(due(t, t + DAY));
+        assert!(due(t, t - 60), "clock set back");
+        // a failed check waits an hour
+        assert!(!due(retry_soon(t), t + 3599) && due(retry_soon(t), t + 3600));
+        assert_eq!((next_in(t, t + 3600), next_in(0, t)), (DAY - 3600, 0));
     }
 }

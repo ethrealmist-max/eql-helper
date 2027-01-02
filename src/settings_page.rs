@@ -360,12 +360,12 @@ impl App {
             }
             ui.label(RichText::new("Update pulls every quest page fresh from the EQL wiki and rebuilds the steps (~30 s). Your check marks are kept.").small().color(pal.weak));
             let mut ch = false;
-            ch |= ui.checkbox(&mut self.settings.wiki_auto, "Update automatically when someone edits or adds a wiki page my quests use").on_hover_text("Checks the wiki's recent changes every 20 minutes - only rebuilds when something relevant changed").changed();
+            ch |= ui.checkbox(&mut self.settings.wiki_auto, "Update automatically when someone edits or adds a wiki page my quests use").on_hover_text("Checks the wiki's recent changes once a day - only rebuilds when something relevant changed").changed();
             ui.horizontal_wrapped(|ui| {
                 if self.settings.wiki_auto {
-                    let next = self.wiki_next.map(|t| t.saturating_duration_since(Instant::now()).as_secs() / 60).unwrap_or(0);
+                    let next = lockouts::dur(wiki_watch::next_in(self.settings.wiki_asked, history::now_secs()));
                     let last = if self.settings.wiki_checked > 0 { format!("last checked {}", ago(self.settings.wiki_checked)) } else { "not checked yet".into() };
-                    ui.label(RichText::new(format!("   EQL wiki (quests + achievements) and EQProgression: {last}, next in {next} min")).small().color(pal.weak));
+                    ui.label(RichText::new(format!("   EQL wiki (quests + achievements) and EQProgression: {last}, next in {next}")).small().color(pal.weak));
                 }
                 if self.wiki_busy {
                     ui.spinner();
@@ -625,6 +625,7 @@ impl App {
             self.lookups.hold = None;
             self.wiki_force = self.settings.wiki_auto;
             self.patch_next = Some(Instant::now());
+            self.settings.patch_wiki_asked = 0;
         }
         self.wiki_ui.result = Some(res);
     }

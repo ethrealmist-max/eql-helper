@@ -113,7 +113,7 @@ impl App {
                     if self.qd_busy {
                         ui.spinner();
                         ui.label(RichText::new("updating quest data...").small().color(pal.weak));
-                    } else if heraldry::Icon::Rebirth.button(ui, "Update Data").on_hover_text("Pull the quest pages fresh from eqlwiki (about 30 seconds)").clicked() {
+                    } else if heraldry::Icon::Rebirth.button(ui, "Update Data").on_hover_text("Download the quest pages from the EQL wiki now (takes about 30 seconds). The app checks for changes by itself once a day.").clicked() {
                         self.start_quest_update(ui.ctx());
                     }
                 }

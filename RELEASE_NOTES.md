@@ -1,3 +1,11 @@
+EQL Helper 2.3.2
+
+- Easier on the EQL wiki: the app now checks it for quest changes and patch notes once a day, instead
+  of every 20 minutes and at every start. If a check fails, it tries again in an hour. Official patch
+  notes are still checked every 20 minutes, and you can check the wiki yourself at any time.
+- The top bar now shows when your in-game time and your quest data were last synced, with a Sync Now
+  link that asks the wiki what changed and updates your quests if any of their pages did.
+
 EQL Helper 2.3.1
 
 - Fixed: the EQL wiki works again. Since December 31 the wiki only answers apps that say who is
